@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["requests>=2.31", "pillow>=10"]
 
 [project.optional-dependencies]
-index = ["polars>=1.0,<3"]
+index = ["polars>=2.0,<3"]
 
 [dependency-groups]
 dev = ["pytest>=8"]
