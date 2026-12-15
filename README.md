@@ -17,17 +17,17 @@ mark after its source changes.
 | Column | Meaning |
 |---|---|
 | `level` | `team`, `division`, `conference`, `league` |
-| `league` | `nfl`, `nba`, `wnba`, `mlb`, `nhl`, `cfb`, `mbb`, `wbb`, `ncaa`, `soccer`, `ufl`, `xfl`, `usfl`, `pwhl`, `ahl`, `ohl`, `whl`, `qmjhl`, `ushl`, `echl`, `milb`, `cricket`, `aaf`, `nbagl`, `ncaa_baseball`, `ncaa_softball`, `ncaa_mhockey`, `ncaa_whockey`, `phf`, `nbl`, `fiba`, `iihf`, `sphl`, `chl`, `bchl`, `ajhl`, `sjhl`, `ojhl`, `cchl`, `gojhl`, `mhl`, `nojhl`, `vijhl`, `kijhl`, `mjhl`, `f1`, `cebl`, `easl`, `lba`, `cfl`, `euroleague`, `bnxt`, `aba`, `ibba`, `kzs`, `lkl`, `dbl`, `nbl_au`, `wnbl`, `kbl`, `bleague`, `shl`, `ha`, `magnus`, `elh`, `acb`, `feb`, `bbl`, `dbbl`, `vtb`, `wjbl` |
+| `league` | `nfl`, `nba`, `wnba`, `mlb`, `nhl`, `cfb`, `mbb`, `wbb`, `ncaa`, `soccer`, `ufl`, `xfl`, `usfl`, `pwhl`, `ahl`, `ohl`, `whl`, `qmjhl`, `ushl`, `echl`, `milb`, `cricket`, `aaf`, `nbagl`, `ncaa_baseball`, `ncaa_softball`, `ncaa_mhockey`, `ncaa_whockey`, `phf`, `nbl`, `fiba`, `iihf`, `sphl`, `chl`, `bchl`, `ajhl`, `sjhl`, `ojhl`, `cchl`, `gojhl`, `mhl`, `nojhl`, `vijhl`, `kijhl`, `mjhl`, `f1`, `cebl`, `easl`, `lba`, `cfl`, `euroleague`, `bnxt`, `aba`, `ibba`, `kzs`, `lkl`, `dbl`, `nbl_au`, `wnbl`, `kbl`, `bleague`, `shl`, `ha`, `magnus`, `elh`, `acb`, `feb`, `bbl`, `dbbl`, `vtb`, `wjbl`, `cba`, `plg`, `nl`, `sihf`, `liiga`, `del`, `icehl`, `eihl`, `metal` |
 | `entity_id`, `entity_name` | The source's id and name for the team, group or league |
 | `program` | `pro`, `football`, `mens`, `womens` (Tennessee's Lady Vols mark is a `womens` row), `junior` (OHL/WHL/QMJHL/USHL and the junior A leagues), `national` (a `fiba` / `iihf` national team ESPN lists under one id for both genders, or with no gender), and the MiLB level (`aaa`, `aa`, `high_a`, `single_a`, `short_a`, `rookie`) |
 | `mark_type`, `variant` | `logo` / `wordmark`; `default`, `dark`, the ESPN brand-set variants, `on_light` / `on_dark`, … |
-| `valid_from`, `valid_to` | Seasons the source says the mark was used, where it says so (the NHL catalog, HockeyTech, the NHL playoff bracket, ESPN's XFL/UFL season lists, Lega Basket, BNXT, the IBBA, KZS, B.LEAGUE, ACB, FEB, the SCB API and VTB do); blank otherwise. One row per image, so a file used again after a gap spans the gap |
+| `valid_from`, `valid_to` | Seasons the source says the mark was used, where it says so (the NHL catalog, HockeyTech, the NHL playoff bracket, ESPN's XFL/UFL season lists, Lega Basket, BNXT, the IBBA, KZS, B.LEAGUE, ACB, FEB, the SCB API, VTB and P. LEAGUE+'s standings do); blank otherwise. One row per image, so a file used again after a gap spans the gap |
 | `source`, `url` | Where it was captured from |
 | `sha256`, `ext`, `bytes`, `width`, `height` | The image (SVGs have no pixel size) |
 | `archive_url` | Where the archived copy is served |
 | `first_seen`, `last_seen` | Capture dates. When a URL starts serving new bytes, a new row appears and the old row keeps its `last_seen` |
 
-Seasons follow SportsDataverse conventions: the ending year for NHL, NBA, college basketball, LBA, BNXT, IBBA, KZS, B.LEAGUE, ACB, FEB, BBL/DBBL and VTB (as sdv-py keys them), and the single or
+Seasons follow SportsDataverse conventions: the ending year for NHL, NBA, college basketball, LBA, BNXT, IBBA, KZS, B.LEAGUE, ACB, FEB, BBL/DBBL, VTB and P. LEAGUE+ (as sdv-py keys them), and the single or
 starting year elsewhere.
 
 ## Soccer competitions
@@ -93,6 +93,12 @@ Official sources only:
     `x-api-secret` is derived on each run from a key the easycredit-bbl.de page embeds, and is never logged.
   - VTB United League: Infobasket's calendar of the current season, by Infobasket `TeamID`.
   - W League (`wjbl`): the latest edition's schedule on api.wjbl.01core.app, by franchise `team_id`.
+  - CBA: the current clubs from the CBA data API by `teamId` (its bodies are AES-encrypted, so the source needs the
+    `cba` extra, `cryptography`; the host refuses datacenter IPs, so the one call goes through `SDV_ASSETS_API_PROXY`).
+  - P. LEAGUE+ (`plg`): every season's standings page on pleagueofficial.com since 2020-21, by the site's club id.
+  - Not covered (checked 2026-12-15 from a residential IP): TBF, whose app API (`miniappapi.tbf.org.tr`) now answers
+    every request, robots.txt included, with a Cloudflare challenge (403); and TPBL, whose logo files
+    (`assets.tpbl.basketball/logos/*.webp`, named in its game API) answer 403 AccessDenied.
   - ACB, FEB, BBL/DBBL and W League sites carry terms on reuse, and sdv-py flags VTB as sanctions-sensitive; the owner
     signed off on archiving their marks (2026-11-25).
 - European hockey, from the sources sdv-py's families read and keyed by the same ids:
@@ -102,6 +108,15 @@ Official sources only:
     2020-21, by federation team id.
   - Czech Extraliga (`elh`): hokej.cz's logo bucket by hokej.cz team id, for the teams of the last two weeks'
     games (none in the off-season, when the source fails and its rows stay as they are).
+  - National League (`nl`): the logo nationalleague.ch draws for each club of this season and the last
+    (`/api/teams/{id}/logo`), by SIHF team id. sdv-py's `sihf` family keys the same clubs by the same id, and
+    data.sihf.ch refuses public access (403, 2026-12-15), so each mark is also a row of league `sihf`.
+  - Liiga: the logos on the season's games in liiga.fi's API (builder.io's CDN), by the number in Liiga's team id,
+    with the dark-background logo as variant `dark` where it differs.
+  - DEL, ICE Hockey League (`icehl`), EIHL and Metal Ligaen (`metal`): the teams of the last two seasons' eSports
+    standings, by eSports team id. The files are those the leagues' own pages draw: penny-del.org's home page (named by
+    eSports id), the eSports logo set the Metal Ligaen widget draws (`{host}/img/logos/{shortcut}.png`, also served for
+    ICEHL), and eliteleague.co.uk's files, joined to the eSports id through the team codes in its scoreboard links.
 - Cricket: ESPN's CDN by ESPNcricinfo team id, plus ESPNcricinfo's own image of each team's mark (variant `cricinfo`),
   for the teams in `curated/cricinfo_teams.csv` (national sides and T20 franchises; ESPN's and Cricinfo's APIs refuse
   the droplet, so the list is curated from Cricinfo pages archived by the Wayback Machine).
