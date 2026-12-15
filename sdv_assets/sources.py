@@ -2113,10 +2113,11 @@ def wjbl(session):
 
 # TPBL: api.tpbl.basketball, the keyless API sdv-py's tpbl family reads (tpbl.basketball/robots.txt is empty). Its
 # games name each team with a `meta.alt_name` slug and a `meta.logo` under assets.tpbl.basketball/logos/, but those
-# files answer 403 AccessDenied with or without a Referer (2026-11-25, 2026-12-15). The logos tpbl.basketball's own
-# pages draw are its front-end build's `frontend/_nuxt/{alt_name}.{hash}.webp`, listed in the home page. On the owner's
-# ruling (2026-12-15), capture fetches them with the site's Referer (IMAGE_HOSTS), one at a time; the 2026-12-15
-# probe got the same 200 without it, so the Referer is sent as the site's own pages send it, not to get past a block.
+# files answer 403 AccessDenied with or without a Referer (2026-11-25, 2026-12-15), which this S3 bucket also answers
+# for a key it does not hold. The logos tpbl.basketball's own pages draw are its front-end build's
+# `frontend/_nuxt/{alt_name}.{hash}.webp`, listed in the home page. On the owner's ruling (2026-12-15), capture fetches
+# them with the site's Referer (IMAGE_HOSTS), one at a time; from a residential IP the 2026-12-15 probe got the same 200
+# without it, so the Referer is sent as the site's own pages send it, not to get past a block.
 TPBL_API = "https://api.tpbl.basketball/api"
 TPBL_SITE = "https://tpbl.basketball"
 TPBL_DELAY = 2.0
@@ -2127,8 +2128,9 @@ _TPBL_FILE = re.compile(r"//assets\.tpbl\.basketball/frontend/_nuxt/([a-z0-9_]+)
 def tpbl(session):
     """TPBL team logos, keyed by the TPBL team id (sdv-py ``tpbl_teams`` / ``tpbl_games`` ``team_id``, not the
     ``gohoops_*`` ids). Every season's games name each team's slug; the home page's build lists one file per slug, so a
-    team the current build draws no logo for gets no row. The file is the team's current logo: rows carry no season."""
-    teams = {}
+    team the current build draws no logo for gets no row. The file is the team's current logo, so rows carry no season,
+    and a slug that moved to another team id keeps only its newest team: the old id would get the new club's logo."""
+    teams, holder = {}, {}  # team id -> (name, slug); slug -> the id that used it last
     for season in sorted(x["id"] for x in _get_json(session, f"{TPBL_API}/seasons", use_proxy=False) if x.get("id")):
         time.sleep(TPBL_DELAY)
         for g in _get_json(session, f"{TPBL_API}/seasons/{season}/games", use_proxy=False) or []:
@@ -2137,6 +2139,10 @@ def tpbl(session):
                 slug = (t.get("meta") or {}).get("alt_name")
                 if t.get("id") and slug and not t.get("is_league"):
                     teams[t["id"]] = (t.get("name"), slug)  # the newest season's name wins
+                    holder[slug] = t["id"]
+    if moved := sorted(tid for tid, (_name, slug) in teams.items() if holder[slug] != tid):
+        print(f"tpbl: team ids {moved} lost their slug to a newer team; no row for them")
+    teams = {tid: t for tid, t in teams.items() if holder[t[1]] == tid}
     time.sleep(TPBL_DELAY)
     page = _page(session, f"{TPBL_SITE}/") or ""
     files = {}  # slug -> the file the build draws (its first listing)

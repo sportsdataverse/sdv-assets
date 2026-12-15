@@ -99,8 +99,9 @@ Official sources only:
     (each page draws the club's current file, so rows carry no season).
   - TPBL: the TPBL team id from every season's games in api.tpbl.basketball, with the logo tpbl.basketball's home page
     draws for the team's slug (its build's `frontend/_nuxt/{slug}.{hash}.webp`; the `logos/` files the API names answer
-    403). On the owner's ruling (2026-12-15) capture fetches these with the site's Referer, one at a time, 2 s apart,
-    and stores them like every other mark.
+    403 AccessDenied, which this S3 bucket also answers for a key it does not hold). On the owner's ruling (2026-12-15)
+    capture fetches these with the site's Referer, one at a time, 2 s apart, and stores them like every other mark. From
+    a residential IP the build's files answered the same 200 without the Referer (2026-12-15).
   - Not covered (checked 2026-12-15 from a residential IP): TBF, whose app API (`miniappapi.tbf.org.tr`) now answers
     every request, robots.txt included, with a Cloudflare challenge (403).
   - ACB, FEB, BBL/DBBL and W League sites carry terms on reuse, and sdv-py flags VTB as sanctions-sensitive; the owner

@@ -38,8 +38,8 @@ def _side(tid, gohoops, name, slug):
 
 
 SEASONS = [
+    {"id": 3, "gohoops_id": 275, "name": "2026-2027 賽季", "status": "IN_PROGRESS"},  # listed first on purpose
     {"id": 1, "gohoops_id": 101, "name": "2024-2025 賽季", "status": "COMPLETED"},
-    {"id": 3, "gohoops_id": 275, "name": "2026-2027 賽季", "status": "IN_PROGRESS"},
 ]
 GAMES = {
     1: [
@@ -68,8 +68,8 @@ GAMES = {
     ],
 }
 HOME = """
-<link nonce="x" rel="prefetch" as="image" type="image/webp" href="https://assets.tpbl.basketball/frontend/_nuxt/aquas.CB-Rq9NB.webp">
 <link nonce="x" rel="prefetch" as="image" type="image/webp" href="https://assets.tpbl.basketball/frontend/_nuxt/bg-aquas.aPAyVuiP.webp">
+<link nonce="x" rel="prefetch" as="image" type="image/webp" href="https://assets.tpbl.basketball/frontend/_nuxt/aquas.CB-Rq9NB.webp">
 <link nonce="x" rel="prefetch" as="image" type="image/png" href="https://assets.tpbl.basketball/frontend/_nuxt/empty-dreamers.CSDPUMPs.png">
 <link nonce="x" rel="prefetch" as="image" type="image/webp" href="https://assets.tpbl.basketball/frontend/_nuxt/mars.BbDWfkG6.webp">
 <link nonce="x" rel="prefetch" as="image" type="image/webp" href="https://assets.tpbl.basketball/frontend/_nuxt/tpbl.3KwqZg_H.webp">
@@ -194,7 +194,7 @@ def test_the_tpbl_source_is_registered():
     assert sources.IMAGE_HOSTS == {"assets.tpbl.basketball": {"Referer": REFERER}}
 
 
-def test_the_fixture_is_the_live_file():
+def test_the_fixture_matches_its_provenance_note():
     # tests/fixtures/README.md: captured 2026-12-15T22:43Z from this URL with the Referer
     assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == (
         "38b951b3605cd012c00251a3432db0cc133229789e0205a253b470ce131683c9"
@@ -208,8 +208,43 @@ def test_a_dead_tpbl_host_costs_one_url_not_every_one(tmp_path, monkeypatch):
                                                         for i, u in enumerate(urls)]])
     monkeypatch.setattr(capture.time, "sleep", lambda _s: None)
     asked = []
-    monkeypatch.setattr(capture, "fetch", lambda _s, url: asked.append(url) or
-                        {"url": url, "ok": False, "error": "ConnectTimeout"})
+
+    class Down:
+        def get(self, url, **_):
+            asked.append(url)
+            raise requests.ConnectionError("connect timeout")
+
+    monkeypatch.setattr(capture.requests, "Session", Down)
     capture.main([])
-    assert asked == [urls[0]]
-    assert {r["error"] for r in capture.read_csv(tmp_path / "failures.csv")} == {"ConnectTimeout"}
+    assert asked == [AQUAS] * 4  # fetch's four attempts at the first file, none at the second
+    errors = {r["url"]: r["error"] for r in capture.read_csv(tmp_path / "failures.csv")}
+    assert errors == {AQUAS: "connect timeout",
+                      urls[1]: "not fetched: assets.tpbl.basketball was unreachable earlier this run"}
+
+
+def test_a_file_that_fails_with_a_status_does_not_skip_the_hosts_other_files(tmp_path, monkeypatch):
+    urls = [AQUAS, "https://assets.tpbl.basketball/frontend/_nuxt/mars.BbDWfkG6.webp"]
+    monkeypatch.setattr(capture, "MANIFEST", tmp_path)
+    monkeypatch.setattr(sources, "SOURCES", [lambda _s: [sources.row("team", "tpbl", i, "x", u, "tpbl")
+                                                        for i, u in enumerate(urls)]])
+    monkeypatch.setattr(capture.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(capture.requests, "Session", RefererGate)
+    gate_asked = []
+    monkeypatch.setattr(RefererGate, "get", lambda self, url, headers=None, **_: gate_asked.append(url) or
+                        _response(404, b"gone"))
+    capture.main([])
+    assert gate_asked == urls
+
+
+def test_a_slug_that_moved_to_a_new_team_id_keeps_only_the_newest(monkeypatch):
+    monkeypatch.setattr(sources.time, "sleep", lambda _s: None)
+    games = {1: [{"id": 1, "home_team": _side(5, 943, "桃園雲豹 (old)", "aquas"), "away_team": _side(8, 946, "戰神", "mars")}],
+             3: [{"id": 2, "home_team": _side(2, 940, "高雄全家海神", "aquas"), "away_team": _side(8, 946, "戰神", "mars")}]}
+    table = {f"{sources.TPBL_API}/seasons": json.dumps(SEASONS), f"{sources.TPBL_SITE}/": HOME}
+    table.update({f"{sources.TPBL_API}/seasons/{k}/games": json.dumps(v) for k, v in games.items()})
+
+    class Session:
+        def get(self, url, **_):
+            return _response(200, table[url])
+
+    assert [r["entity_id"] for r in sources.tpbl(Session())] == ["2", "8"]

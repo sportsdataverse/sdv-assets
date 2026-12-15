@@ -96,12 +96,16 @@ def sniff(body: bytes) -> tuple[str | None, int | None, int | None]:
 
 
 def fetch(session: requests.Session, url: str) -> dict:
+    extra = sources.IMAGE_HOSTS.get(urlsplit(url).hostname)
+    unreachable = False
     for attempt in range(4):
         try:
-            r = session.get(url, headers={**sources.UA, **sources.IMAGE_HOSTS.get(urlsplit(url).netloc, {})}, timeout=60)
+            # an IMAGE_HOSTS host's headers go to that host only: no redirect may carry them elsewhere
+            r = session.get(url, headers={**sources.UA, **(extra or {})}, timeout=60, allow_redirects=extra is None)
         except requests.RequestException as e:
-            err = str(e)
+            err, unreachable = str(e), isinstance(e, requests.ConnectionError)
         else:
+            unreachable = False
             if r.status_code in (429, 500, 502, 503, 504):
                 err = f"HTTP {r.status_code}"
             else:
@@ -133,7 +137,7 @@ def fetch(session: requests.Session, url: str) -> dict:
                     "archive_url": f"{PUBLIC_BASE}/{sha[:2]}/{sha}.{ext}",
                 }
         time.sleep(2**attempt)
-    return {"url": url, "ok": False, "error": err}
+    return {"url": url, "ok": False, "error": err, "unreachable": unreachable}
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -197,15 +201,20 @@ def main(names: list[str]) -> None:
 
     results = {}
     # hosts that asked for a gentler rate get one request at a time, IMAGE_DELAY apart, and each URL once
-    polite = [u for u in urls if urlsplit(u).netloc in sources.IMAGE_HOSTS]
+    polite = [u for u in urls if urlsplit(u).hostname in sources.IMAGE_HOSTS]
+    if polite:
+        print(f"fetching {len(polite)} URLs one at a time from {sorted(sources.IMAGE_HOSTS)}", flush=True)
+    dead = set()  # hosts that could not be reached this run: don't spend four timeouts on each of their files
     for i, u in enumerate(polite):
-        down = next((r for r in results.values() if not r["ok"] and not r["error"].startswith("HTTP")), None)
-        if down:  # the host stopped answering: don't spend four timeouts on each of its other files
-            results[u] = {"url": u, "ok": False, "error": down["error"]}
+        host = urlsplit(u).hostname
+        if host in dead:
+            results[u] = {"url": u, "ok": False, "error": f"not fetched: {host} was unreachable earlier this run"}
             continue
         if i:
             time.sleep(sources.IMAGE_DELAY)
         results[u] = fetch(session, u)
+        if results[u].get("unreachable"):
+            dead.add(host)
     rest = [u for u in urls if u not in results]
     with ThreadPoolExecutor(WORKERS) as pool:
         for i, res in enumerate(pool.map(lambda u: fetch(session, u), rest), 1):
