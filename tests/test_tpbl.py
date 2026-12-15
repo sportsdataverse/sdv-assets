@@ -248,3 +248,17 @@ def test_a_slug_that_moved_to_a_new_team_id_keeps_only_the_newest(monkeypatch):
             return _response(200, table[url])
 
     assert [r["entity_id"] for r in sources.tpbl(Session())] == ["2", "8"]
+
+
+def test_a_retry_to_a_polite_host_keeps_the_spacing(tmp_path, monkeypatch):
+    monkeypatch.setattr(capture, "STORE", tmp_path)
+    sleeps = []
+    monkeypatch.setattr(capture.time, "sleep", sleeps.append)
+    answers = [_response(503, b"busy"), _response(200, FIXTURE.read_bytes())]
+
+    class Busy:
+        def get(self, url, **_):
+            return answers.pop(0)
+
+    assert capture.fetch(Busy(), AQUAS)["ok"]
+    assert sleeps == [sources.IMAGE_DELAY]  # not the 1 s the first backoff step would give

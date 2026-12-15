@@ -136,7 +136,7 @@ def fetch(session: requests.Session, url: str) -> dict:
                     "height": h,
                     "archive_url": f"{PUBLIC_BASE}/{sha[:2]}/{sha}.{ext}",
                 }
-        time.sleep(2**attempt)
+        time.sleep(2**attempt if extra is None else max(2**attempt, sources.IMAGE_DELAY))  # a polite host: never closer
     return {"url": url, "ok": False, "error": err, "unreachable": unreachable}
 
 
