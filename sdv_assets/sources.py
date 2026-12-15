@@ -112,6 +112,11 @@ def _get_json(session, url, use_proxy=True, headers=None):
 
 _PROXY_DOWN: list[bool] = []  # set once a proxied call fails to connect
 
+# Image hosts capture fetches one at a time, IMAGE_DELAY seconds apart, sending these headers besides the User-Agent
+# (every other image goes through the worker pool with the User-Agent alone). TPBL: owner ruling 2026-12-15.
+IMAGE_HOSTS = {"assets.tpbl.basketball": {"Referer": "https://tpbl.basketball/"}}
+IMAGE_DELAY = 2.0
+
 
 def _variant(rel):
     """ESPN rel lists look like ['full', 'dark'] or ['full', 'primary_logo_on_white_color']."""
@@ -2103,9 +2108,50 @@ def wjbl(session):
 
 
 # Not viable, so no source here (checked 2026-12-15 from a residential IP and once each): TBF (`tbf`), whose app API
-# miniappapi.tbf.org.tr answers every request, robots.txt included, with a Cloudflare challenge page (403); and TPBL
-# (`tpbl`), whose game API names each team's file (`assets.tpbl.basketball/logos/{name}.webp`) but whose bucket
-# answers it 403 AccessDenied.
+# miniappapi.tbf.org.tr answers every request, robots.txt included, with a Cloudflare challenge page (403).
+
+
+# TPBL: api.tpbl.basketball, the keyless API sdv-py's tpbl family reads (tpbl.basketball/robots.txt is empty). Its
+# games name each team with a `meta.alt_name` slug and a `meta.logo` under assets.tpbl.basketball/logos/, but those
+# files answer 403 AccessDenied with or without a Referer (2026-11-25, 2026-12-15). The logos tpbl.basketball's own
+# pages draw are its front-end build's `frontend/_nuxt/{alt_name}.{hash}.webp`, listed in the home page. On the owner's
+# ruling (2026-12-15), capture fetches them with the site's Referer (IMAGE_HOSTS), one at a time; the 2026-12-15
+# probe got the same 200 without it, so the Referer is sent as the site's own pages send it, not to get past a block.
+TPBL_API = "https://api.tpbl.basketball/api"
+TPBL_SITE = "https://tpbl.basketball"
+TPBL_DELAY = 2.0
+# a team logo in the build: the bare slug, then the build hash ("bg-mars.*" and "empty-mars.*" are other art)
+_TPBL_FILE = re.compile(r"//assets\.tpbl\.basketball/frontend/_nuxt/([a-z]+)\.[\w-]+\.webp")
+
+
+def tpbl(session):
+    """TPBL team logos, keyed by the TPBL team id (sdv-py ``tpbl_teams`` / ``tpbl_games`` ``team_id``, not the
+    ``gohoops_*`` ids). Every season's games name each team's slug; the home page's build lists one file per slug, so a
+    team the current build draws no logo for gets no row. The file is the team's current logo: rows carry no season."""
+    teams = {}
+    for season in sorted(x["id"] for x in _get_json(session, f"{TPBL_API}/seasons", use_proxy=False) if x.get("id")):
+        time.sleep(TPBL_DELAY)
+        for g in _get_json(session, f"{TPBL_API}/seasons/{season}/games", use_proxy=False) or []:
+            for side in ("home_team", "away_team"):
+                t = g.get(side) or {}
+                slug = (t.get("meta") or {}).get("alt_name")
+                if t.get("id") and slug and not t.get("is_league"):
+                    teams[t["id"]] = (t.get("name"), slug)  # the newest season's name wins
+    time.sleep(TPBL_DELAY)
+    page = _page(session, f"{TPBL_SITE}/") or ""
+    files = {}  # slug -> the file the build draws (its first listing)
+    for m in _TPBL_FILE.finditer(page):
+        files.setdefault(m.group(1), "https:" + m.group(0))
+    out = [
+        row("team", "tpbl", tid, name, files[slug], "tpbl", program="pro")
+        for tid, (name, slug) in sorted(teams.items())
+        if slug in files
+    ]
+    if not out:
+        raise RuntimeError("tpbl: the home page's build lists no file for a team slug")
+    return out
+
+
 
 
 # CBA: data-server.cbaleague.com, the API behind cbaleague.com/data that sdv-py's cba family reads. Every body is a
@@ -2301,7 +2347,7 @@ SOURCES = [
     f1_media, f1_history, cebl, easl, lba,
     euroleague, bnxt, aba, ibba, kzs, lkl, dbl, nbl_rosetta, kbl, bleague, shl, ha, magnus, elh,
     acb, feb, scb, vtb, wjbl,
-    cba, plg, nl, liiga, del_, icehl, eihl, metal,
+    cba, plg, nl, liiga, del_, icehl, eihl, metal, tpbl,
     cfl,
     curated_conference_marks,
     cfbplotr_wordmarks,

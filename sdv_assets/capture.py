@@ -21,6 +21,7 @@ import traceback
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 from PIL import Image
@@ -97,7 +98,7 @@ def sniff(body: bytes) -> tuple[str | None, int | None, int | None]:
 def fetch(session: requests.Session, url: str) -> dict:
     for attempt in range(4):
         try:
-            r = session.get(url, headers=sources.UA, timeout=60)
+            r = session.get(url, headers={**sources.UA, **sources.IMAGE_HOSTS.get(urlsplit(url).netloc, {})}, timeout=60)
         except requests.RequestException as e:
             err = str(e)
         else:
@@ -195,11 +196,18 @@ def main(names: list[str]) -> None:
     print(f"fetching {len(urls)} unique URLs with {WORKERS} workers", flush=True)
 
     results = {}
+    # hosts that asked for a gentler rate get one request at a time, IMAGE_DELAY apart, and each URL once
+    polite = [u for u in urls if urlsplit(u).netloc in sources.IMAGE_HOSTS]
+    for i, u in enumerate(polite):
+        if i:
+            time.sleep(sources.IMAGE_DELAY)
+        results[u] = fetch(session, u)
+    rest = [u for u in urls if u not in results]
     with ThreadPoolExecutor(WORKERS) as pool:
-        for i, res in enumerate(pool.map(lambda u: fetch(session, u), urls), 1):
+        for i, res in enumerate(pool.map(lambda u: fetch(session, u), rest), 1):
             results[res["url"]] = res
             if i % 500 == 0:
-                print(f"  {i}/{len(urls)}", flush=True)
+                print(f"  {i}/{len(rest)}", flush=True)
 
     # carry first_seen forward for images already in the manifest; keep rows this run didn't see
     old = read_csv(MANIFEST / "marks.csv")
