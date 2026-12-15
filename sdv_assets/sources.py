@@ -2121,7 +2121,7 @@ TPBL_API = "https://api.tpbl.basketball/api"
 TPBL_SITE = "https://tpbl.basketball"
 TPBL_DELAY = 2.0
 # a team logo in the build: the bare slug, then the build hash ("bg-mars.*" and "empty-mars.*" are other art)
-_TPBL_FILE = re.compile(r"//assets\.tpbl\.basketball/frontend/_nuxt/([a-z]+)\.[\w-]+\.webp")
+_TPBL_FILE = re.compile(r"//assets\.tpbl\.basketball/frontend/_nuxt/([a-z0-9_]+)\.[\w-]+\.webp")
 
 
 def tpbl(session):
@@ -2142,6 +2142,8 @@ def tpbl(session):
     files = {}  # slug -> the file the build draws (its first listing)
     for m in _TPBL_FILE.finditer(page):
         files.setdefault(m.group(1), "https:" + m.group(0))
+    if missing := sorted({slug for _name, slug in teams.values()} - set(files)):
+        print(f"tpbl: the home page's build lists no file for {missing}")
     out = [
         row("team", "tpbl", tid, name, files[slug], "tpbl", program="pro")
         for tid, (name, slug) in sorted(teams.items())
@@ -2150,8 +2152,6 @@ def tpbl(session):
     if not out:
         raise RuntimeError("tpbl: the home page's build lists no file for a team slug")
     return out
-
-
 
 
 # CBA: data-server.cbaleague.com, the API behind cbaleague.com/data that sdv-py's cba family reads. Every body is a

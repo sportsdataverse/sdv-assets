@@ -199,6 +199,10 @@ def main(names: list[str]) -> None:
     # hosts that asked for a gentler rate get one request at a time, IMAGE_DELAY apart, and each URL once
     polite = [u for u in urls if urlsplit(u).netloc in sources.IMAGE_HOSTS]
     for i, u in enumerate(polite):
+        down = next((r for r in results.values() if not r["ok"] and not r["error"].startswith("HTTP")), None)
+        if down:  # the host stopped answering: don't spend four timeouts on each of its other files
+            results[u] = {"url": u, "ok": False, "error": down["error"]}
+            continue
         if i:
             time.sleep(sources.IMAGE_DELAY)
         results[u] = fetch(session, u)

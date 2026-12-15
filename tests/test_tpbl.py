@@ -7,7 +7,6 @@ import json
 import threading
 from pathlib import Path
 
-import pytest
 import requests
 
 from sdv_assets import capture, sources
@@ -177,7 +176,7 @@ def test_capture_fetches_tpbl_images_once_each_one_at_a_time(tmp_path, monkeypat
         "fetch",
         lambda _s, url: (
             fetched.append((url, threading.current_thread()))
-            or {"url": url, "ok": False, "error": "offline"}
+            or {"url": url, "ok": False, "error": "HTTP 404, not an image (9 B)"}
         ),
     )
     capture.main([])
@@ -195,9 +194,22 @@ def test_the_tpbl_source_is_registered():
     assert sources.IMAGE_HOSTS == {"assets.tpbl.basketball": {"Referer": REFERER}}
 
 
-@pytest.mark.parametrize("url", [AQUAS])
-def test_the_fixture_is_the_live_file(url):
+def test_the_fixture_is_the_live_file():
     # tests/fixtures/README.md: captured 2026-12-15T22:43Z from this URL with the Referer
     assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == (
         "38b951b3605cd012c00251a3432db0cc133229789e0205a253b470ce131683c9"
     )
+
+
+def test_a_dead_tpbl_host_costs_one_url_not_every_one(tmp_path, monkeypatch):
+    urls = [AQUAS, "https://assets.tpbl.basketball/frontend/_nuxt/mars.BbDWfkG6.webp"]
+    monkeypatch.setattr(capture, "MANIFEST", tmp_path)
+    monkeypatch.setattr(sources, "SOURCES", [lambda _s: [sources.row("team", "tpbl", i, "x", u, "tpbl")
+                                                        for i, u in enumerate(urls)]])
+    monkeypatch.setattr(capture.time, "sleep", lambda _s: None)
+    asked = []
+    monkeypatch.setattr(capture, "fetch", lambda _s, url: asked.append(url) or
+                        {"url": url, "ok": False, "error": "ConnectTimeout"})
+    capture.main([])
+    assert asked == [urls[0]]
+    assert {r["error"] for r in capture.read_csv(tmp_path / "failures.csv")} == {"ConnectTimeout"}
