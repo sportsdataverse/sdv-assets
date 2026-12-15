@@ -1667,6 +1667,8 @@ def del_(session):
     for path, svg_id, png_id in _DEL_FILE.findall(_page(session, f"{DEL_SITE}/") or ""):
         if svg_id or int(png_id) not in files:
             files[int(svg_id or png_id)] = DEL_SITE + path
+    if missing := sorted(set(teams) - set(files)):
+        print(f"del_: penny-del.org's home page draws no file for eSports team(s) {missing}")
     out = _esports_rows("del", {t: v for t, v in teams.items() if t in files}, lambda tid, _code: files[tid], "penny-del")
     if not out:
         raise RuntimeError("del: penny-del.org's home page drew no file for a team in the standings")
@@ -1679,9 +1681,15 @@ def eihl(session):
     no row this run."""
     teams = _esports_teams(session, "eihl.hokejovyzapis.cz", "table/{y}/3.json")
     time.sleep(ESPORTS_DELAY)
-    site = {}
+    seen = collections.defaultdict(set)
     for home, away, home_id, away_id in _EIHL_GAME.findall(_page(session, f"{EIHL_SITE}/") or ""):
-        site[home.upper()], site[away.upper()] = home_id, away_id
+        seen[home.upper()].add(home_id)
+        seen[away.upper()].add(away_id)
+    # a team plays home in some games and away in others, so a markup change that swaps the files' order shows up
+    # as a code with two ids: fail rather than give two teams each other's mark
+    if any(len(ids) > 1 for ids in seen.values()):
+        raise RuntimeError(f"eihl: a scoreboard code names two team files: {dict(seen)}")
+    site = {code: ids.pop() for code, ids in seen.items()}
     out = _esports_rows(
         "eihl",
         {tid: t for tid, t in teams.items() if t[1].upper() in site},
@@ -2127,12 +2135,12 @@ def cba(session):
     """CBA team logos (the 300 px file), keyed by the CBA ``teamId`` (sdv-py ``cba_teams`` ``team_id``), for the
     current clubs the team list names."""
     teams = _cba_decrypt(_get_json(session, CBA_API, headers=CBA_HEADERS))
-    out = [
-        row("team", "cba", t["teamId"], t.get("teamCnAlias"), "https:" + t["teamLogo"] if t["teamLogo"].startswith("//")
-            else t["teamLogo"], "cbaleague", program="pro")
-        for t in teams
-        if t.get("teamId") and t.get("teamLogo")
-    ]
+    out = []
+    for t in teams:
+        logo = t.get("teamLogo") or ""
+        if t.get("teamId") and logo:
+            url = "https:" + logo if logo.startswith("//") else logo  # the list gives protocol-relative URLs
+            out.append(row("team", "cba", t["teamId"], t.get("teamCnAlias"), url, "cbaleague", program="pro"))
     if not out:
         raise RuntimeError("cba: the team list carried no logo")
     return out

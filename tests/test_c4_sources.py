@@ -552,3 +552,16 @@ def test_eihl_joins_the_scoreboards_site_ids_to_the_esports_shortcut():
 def test_the_new_sources_are_registered():
     names = {f.__name__ for f in sources.SOURCES}
     assert {"cba", "plg", "nl", "liiga", "del_", "icehl", "eihl", "metal"} <= names
+
+
+def test_eihl_fails_when_the_scoreboard_pairs_a_code_with_two_files():
+    table = [{"groupId": None, "groupName": "", "complete": True, "clubs": [
+        {"id": 92, "partTeamId": 545, "name": "Cardiff Devils", "shortcut": "CAR", "position": 1}]}]
+    swapped = EIHL_GAME.replace("/game/7209-gla-car", "/game/7210-car-gla")  # same files, codes the other way round
+    s = Session({
+        f"{S3}/eihl.hokejovyzapis.cz/table/2025/3.json": (404, ""),
+        f"{S3}/eihl.hokejovyzapis.cz/table/2026/3.json": (200, table),
+        f"{sources.EIHL_SITE}/": (200, EIHL_GAME + swapped),
+    })
+    with pytest.raises(RuntimeError, match="two team files"):
+        sources.eihl(s)
