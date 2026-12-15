@@ -4,8 +4,8 @@
 # an earlier run validated are not decoded again.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# ESPN's site API blocks datacenter IPs after heavy traffic; its few JSON calls go through the decodo
-# proxy, whose credentials live in ~/.Renviron (read here, never echoed)
+# ESPN's site API blocks datacenter IPs after heavy traffic, and the CBA API refuses them outright; their few
+# JSON calls go through the decodo proxy, whose credentials live in ~/.Renviron (read here, never echoed)
 if [ -z "${SDV_ASSETS_API_PROXY:-}" ] && [ -f "$HOME/.Renviron" ]; then
   user=$(sed -n 's/^DECODO_USER_NAME=//p' "$HOME/.Renviron" | tr -d "\"'")
   pass=$(sed -n 's/^DECODO_PASSWORD=//p' "$HOME/.Renviron" | tr -d "\"'")
@@ -14,4 +14,4 @@ if [ -z "${SDV_ASSETS_API_PROXY:-}" ] && [ -f "$HOME/.Renviron" ]; then
   fi
 fi
 export UV_CACHE_DIR="${UV_CACHE_DIR:-/mnt/sdv_repos/.uv-cache}"
-uv run --frozen python -m sdv_assets.capture "$@"
+uv run --frozen --extra cba python -m sdv_assets.capture "$@"

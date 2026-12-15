@@ -7,9 +7,11 @@ dependencies = ["requests>=2.31", "pillow>=10"]
 
 [project.optional-dependencies]
 index = ["polars>=2.0,<3"]
+# the cba source decrypts the CBA API's AES-128 bodies
+cba = ["cryptography>=42"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "cryptography>=42"]
 
 [tool.uv]
 package = false
