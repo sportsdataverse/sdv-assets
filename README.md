@@ -21,13 +21,13 @@ mark after its source changes.
 | `entity_id`, `entity_name` | The source's id and name for the team, group or league |
 | `program` | `pro`, `football`, `mens`, `womens` (Tennessee's Lady Vols mark is a `womens` row), `junior` (OHL/WHL/QMJHL/USHL and the junior A leagues), `national` (a `fiba` / `iihf` national team ESPN lists under one id for both genders, or with no gender), and the MiLB level (`aaa`, `aa`, `high_a`, `single_a`, `short_a`, `rookie`) |
 | `mark_type`, `variant` | `logo` / `wordmark`; `default`, `dark`, the ESPN brand-set variants, `on_light` / `on_dark`, … |
-| `valid_from`, `valid_to` | Seasons the source says the mark was used, where it says so (the NHL catalog, HockeyTech, the NHL playoff bracket, ESPN's XFL/UFL season lists, Lega Basket, BNXT, the IBBA, KZS, B.LEAGUE, ACB, FEB, the SCB API, VTB and P. LEAGUE+'s standings do); blank otherwise. One row per image, so a file used again after a gap spans the gap |
+| `valid_from`, `valid_to` | Seasons the source says the mark was used, where it says so (the NHL catalog, HockeyTech, the NHL playoff bracket, ESPN's XFL/UFL season lists, Lega Basket, BNXT, the IBBA, KZS, B.LEAGUE, ACB, FEB, the SCB API and VTB do); blank otherwise. One row per image, so a file used again after a gap spans the gap |
 | `source`, `url` | Where it was captured from |
 | `sha256`, `ext`, `bytes`, `width`, `height` | The image (SVGs have no pixel size) |
 | `archive_url` | Where the archived copy is served |
 | `first_seen`, `last_seen` | Capture dates. When a URL starts serving new bytes, a new row appears and the old row keeps its `last_seen` |
 
-Seasons follow SportsDataverse conventions: the ending year for NHL, NBA, college basketball, LBA, BNXT, IBBA, KZS, B.LEAGUE, ACB, FEB, BBL/DBBL, VTB and P. LEAGUE+ (as sdv-py keys them), and the single or
+Seasons follow SportsDataverse conventions: the ending year for NHL, NBA, college basketball, LBA, BNXT, IBBA, KZS, B.LEAGUE, ACB, FEB, BBL/DBBL and VTB (as sdv-py keys them), and the single or
 starting year elsewhere.
 
 ## Soccer competitions
@@ -95,7 +95,8 @@ Official sources only:
   - W League (`wjbl`): the latest edition's schedule on api.wjbl.01core.app, by franchise `team_id`.
   - CBA: the current clubs from the CBA data API by `teamId` (its bodies are AES-encrypted, so the source needs the
     `cba` extra, `cryptography`; the host refuses datacenter IPs, so the one call goes through `SDV_ASSETS_API_PROXY`).
-  - P. LEAGUE+ (`plg`): every season's standings page on pleagueofficial.com since 2020-21, by the site's club id.
+  - P. LEAGUE+ (`plg`): every season's standings page on pleagueofficial.com since 2020-21, by the site's club id
+    (each page draws the club's current file, so rows carry no season).
   - Not covered (checked 2026-12-15 from a residential IP): TBF, whose app API (`miniappapi.tbf.org.tr`) now answers
     every request, robots.txt included, with a Cloudflare challenge (403); and TPBL, whose logo files
     (`assets.tpbl.basketball/logos/*.webp`, named in its game API) answer 403 AccessDenied.
@@ -115,8 +116,10 @@ Official sources only:
     with the dark-background logo as variant `dark` where it differs.
   - DEL, ICE Hockey League (`icehl`), EIHL and Metal Ligaen (`metal`): the teams of the last two seasons' eSports
     standings, by eSports team id. The files are those the leagues' own pages draw: penny-del.org's home page (named by
-    eSports id), the eSports logo set the Metal Ligaen widget draws (`{host}/img/logos/{shortcut}.png`, also served for
-    ICEHL), and eliteleague.co.uk's files, joined to the eSports id through the team codes in its scoreboard links.
+    eSports id), the eSports logo set the Metal Ligaen widget draws (`{host}/img/logos/{shortcut}.png`; the vendor's
+    ICEHL host serves the same set, though ice.hockey's pages draw their own SVGs), and eliteleague.co.uk's files,
+    joined to the eSports id through the team codes in its scoreboard links. The EIHL source finds no team when the
+    scoreboard is empty (the off-season), and then fails and leaves its rows as they are.
 - Cricket: ESPN's CDN by ESPNcricinfo team id, plus ESPNcricinfo's own image of each team's mark (variant `cricinfo`),
   for the teams in `curated/cricinfo_teams.csv` (national sides and T20 franchises; ESPN's and Cricinfo's APIs refuse
   the droplet, so the list is curated from Cricinfo pages archived by the Wayback Machine).

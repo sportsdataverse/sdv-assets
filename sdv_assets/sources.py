@@ -1581,10 +1581,11 @@ def magnus(session):
 
 
 # The eSports.cz buckets behind sdv-py's DEL (`del_`), ICE Hockey League (`icehl`), EIHL (`eihl`) and Metal Ligaen
-# (`metal`) families name a team only as {id, name, shortcut}, with no logo. The marks come from where each league's
-# own pages draw them (checked 2026-12-15, from a residential IP and from the droplet):
-# - metal, icehl: the eSports schedule widget metalligaen.dk embeds draws `https://{bucket}/img/logos/{shortcut}.png`
-#   (shortcut in lower case), and the ICEHL host serves the same path. The DEL and EIHL hosts answer 404 there.
+# (`metal`) families name a team only as {id, name, shortcut}, with no logo. The marks (checked 2026-12-15, from a
+# residential IP and from the droplet):
+# - metal: the eSports schedule widget metalligaen.dk embeds draws `https://{bucket}/img/logos/{shortcut}.png`
+#   (shortcut in lower case). icehl: the eSports vendor's host for the ICEHL serves the same path; ice.hockey's own
+#   pages draw their own SVGs (`/images/logos/teams/{SHORTCUT}.svg`), not these. The DEL and EIHL hosts answer 404.
 # - del: penny-del.org's home page draws every club's file named by the eSports team id (team_3 is Eisbaeren Berlin,
 #   team_13 Augsburg, team_2 Mannheim, as in the bucket): `fileadmin/images/teams/2023/team_{id}.svg` for most, a
 #   TYPO3-processed `csm_team_{id}_{hash}.png` for a few (Ingolstadt and Krefeld have no SVG there, 2026-12-15).
@@ -1616,16 +1617,10 @@ def _esports_teams(session, bucket, table):
         if r.status_code == 404:
             continue
         r.raise_for_status()
-        stack = [r.json()]
-        while stack:  # DEL / ICEHL nest the rows under tableData.table, EIHL / Metal under clubs
-            x = stack.pop()
-            if isinstance(x, list):
-                stack += reversed(x)
-            elif isinstance(x, dict):
-                if x.get("id") and x.get("shortcut"):
-                    teams[x["id"]] = (x.get("name"), x["shortcut"])
-                else:
-                    stack += x.values()
+        for part in r.json() or []:  # DEL / ICEHL: league parts with tableData.table; EIHL / Metal: groups with clubs
+            for t in (part.get("tableData") or {}).get("table") or part.get("clubs") or []:
+                if t.get("id") and t.get("shortcut"):
+                    teams[t["id"]] = (t.get("name"), t["shortcut"])
     if not teams:
         raise RuntimeError(f"{bucket}: no standings table named a team")
     return teams
@@ -1690,6 +1685,8 @@ def eihl(session):
     if any(len(ids) > 1 for ids in seen.values()):
         raise RuntimeError(f"eihl: a scoreboard code names two team files: {dict(seen)}")
     site = {code: ids.pop() for code, ids in seen.items()}
+    if missing := sorted(code for _name, code in teams.values() if code.upper() not in site):
+        print(f"eihl: no game on eliteleague.co.uk's scoreboard names {missing}")
     out = _esports_rows(
         "eihl",
         {tid: t for tid, t in teams.items() if t[1].upper() in site},
@@ -1701,8 +1698,8 @@ def eihl(session):
     return out
 
 
-# National League: nationalleague.ch's own API, as sdv-py's nl family reads it. robots.txt allows /api/teams and
-# /api/games and disallows the rest of /api (checked 2026-12-15; sdv-py's owner ruling of 2026-10-12 predates the
+# National League: nationalleague.ch's own API, as sdv-py's nl family reads it. robots.txt allows /api/teams (with
+# /api/games, /api/content, /api/player and /api/videocenter) before its `Disallow: /api` (checked 2026-12-15; sdv-py's owner ruling of 2026-10-12 predates the
 # Allow lines). /teams lists a season's clubs; the site's own pages draw each club's logo from /teams/{id}/logo (its
 # web bundle's teamLogoUrl, plus a cache-busting ?v=), which answers a PNG for every club, while the CMS record
 # /teams/{id}/info carries a logo for only 4 of the 14. The team ids are SIHF's: sdv-py's sihf family keys the same
@@ -2158,10 +2155,10 @@ _PLG_ROW = re.compile(r'<th class="team"><a href="/team/(\d+)"><img src="([^"]+)
 
 def plg(session):
     """P. LEAGUE+ logos from every season's standings page since 2020-21, keyed by the site's club id (sdv-py
-    ``pleague_standings`` / ``pleague_schedule`` ``team_id``, stable across seasons and renames). ``valid_from`` /
-    ``valid_to`` are SDV END years; a file used in several seasons is one row spanning them. A page whose title names
-    another season (a redirect) is skipped."""
-    span = {}
+    ``pleague_standings`` / ``pleague_schedule`` ``team_id``, stable across seasons and renames). Every past season's
+    page draws the club's current file (the 2020-21 page draws files created in 2022), so rows carry no season; the
+    latest page's name wins. A page whose title names another season (a redirect) is skipped."""
+    marks = {}
     for end in range(PLG_FIRST, _end_year_now() + 1):
         if end > PLG_FIRST:
             time.sleep(PLG_DELAY)
@@ -2170,13 +2167,12 @@ def plg(session):
         if not page or not re.search(rf"<title>\s*{slug} ", page):
             continue
         for tid, url, name in _PLG_ROW.findall(page):
-            lo, hi, _ = span.get((tid, url), (end, end, None))
-            span[(tid, url)] = (min(lo, end), max(hi, end), html.unescape(name).strip())
-    if not span:
+            marks[(tid, url)] = html.unescape(name).strip()
+    if not marks:
         raise RuntimeError("plg: no standings page carried a team logo")
     return [
-        row("team", "plg", tid, name, url, "pleague", program="pro", valid_from=lo, valid_to=hi)
-        for (tid, url), (lo, hi, name) in sorted(span.items(), key=lambda kv: (int(kv[0][0]), kv[1][0]))
+        row("team", "plg", tid, name, url, "pleague", program="pro")
+        for (tid, url), name in sorted(marks.items(), key=lambda kv: (int(kv[0][0]), kv[0][1]))
     ]
 
 

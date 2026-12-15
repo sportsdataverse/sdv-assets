@@ -1,8 +1,10 @@
 """The sources #29 held back (CBA, P. LEAGUE+, National League / SIHF, Liiga, DEL, ICEHL, EIHL, Metal Ligaen).
-Payloads are trimmed from the 2026-12-15 live runs."""
+JSON payloads are trimmed from the 2026-12-15 live runs, and fixtures/cba_teamList.json is a whole live CBA body; the
+HTML snippets copy the live markup of the rows the sources read."""
 
 import base64
 import json
+from pathlib import Path
 
 import pytest
 import requests
@@ -106,7 +108,12 @@ def test_cba_decrypts_the_team_list_sends_the_referer_and_keys_by_team_id(monkey
 
 def test_cba_refuses_a_body_that_does_not_decrypt():
     s = Session(
-        {sources.CBA_API: (200, json.dumps(base64.b64encode(b"not sixteen-byte aligned").decode()))}
+        {
+            sources.CBA_API: (
+                200,
+                json.dumps(base64.b64encode(b"not sixteen-byte aligned").decode()),
+            )
+        }
     )
     with pytest.raises(ValueError):
         sources.cba(s)
@@ -123,7 +130,7 @@ def _plg_row(tid, uuid, name):
     )
 
 
-def test_plg_spans_a_club_file_over_its_seasons_and_skips_a_redirected_or_missing_page():
+def test_plg_keys_each_club_file_once_and_skips_a_redirected_or_missing_page():
     pilots, braves = (
         "e865bb20-3d88-11ed-a956-7f44ba46b0b1",
         "e86394aa-3d88-11ed-8ba8-7f44ba46b0b1",
@@ -165,7 +172,9 @@ def test_plg_spans_a_club_file_over_its_seasons_and_skips_a_redirected_or_missin
             f"{site}/2026-27": (
                 200,
                 _plg_page(
-                    "2026-27", _plg_row(1, braves, "勇士"), _plg_row(8, ark, "方舟")
+                    "2026-27",
+                    _plg_row(1, braves, "勇士 &amp; Co"),
+                    _plg_row(8, ark, "方舟"),
                 ),
             ),
         }
@@ -180,11 +189,17 @@ def test_plg_spans_a_club_file_over_its_seasons_and_skips_a_redirected_or_missin
             r["valid_to"],
         )
         for r in rows
-    ] == [
-        ("1", "勇士", f"{braves}.png", 2021, 2027),
-        ("2", "領航猿", f"{pilots}.png", 2021, 2026),
-        ("4", "夢想家", "e869743f-3d88-11ed-925e-7f44ba46b0b1.png", 2024, 2024),
-        ("8", "方舟", f"{ark}.png", 2027, 2027),
+    ] == [  # every past page draws the club's current file, so no season range
+        (
+            "1",
+            "勇士 & Co",
+            f"{braves}.png",
+            None,
+            None,
+        ),  # the latest page's name, unescaped
+        ("2", "領航猿", f"{pilots}.png", None, None),
+        ("4", "夢想家", "e869743f-3d88-11ed-925e-7f44ba46b0b1.png", None, None),
+        ("8", "方舟", f"{ark}.png", None, None),
     ]
     assert {r["league"] for r in rows} == {"plg"} and {r["source"] for r in rows} == {
         "pleague"
@@ -555,13 +570,53 @@ def test_the_new_sources_are_registered():
 
 
 def test_eihl_fails_when_the_scoreboard_pairs_a_code_with_two_files():
-    table = [{"groupId": None, "groupName": "", "complete": True, "clubs": [
-        {"id": 92, "partTeamId": 545, "name": "Cardiff Devils", "shortcut": "CAR", "position": 1}]}]
-    swapped = EIHL_GAME.replace("/game/7209-gla-car", "/game/7210-car-gla")  # same files, codes the other way round
-    s = Session({
-        f"{S3}/eihl.hokejovyzapis.cz/table/2025/3.json": (404, ""),
-        f"{S3}/eihl.hokejovyzapis.cz/table/2026/3.json": (200, table),
-        f"{sources.EIHL_SITE}/": (200, EIHL_GAME + swapped),
-    })
+    table = [
+        {
+            "groupId": None,
+            "groupName": "",
+            "complete": True,
+            "clubs": [
+                {
+                    "id": 92,
+                    "partTeamId": 545,
+                    "name": "Cardiff Devils",
+                    "shortcut": "CAR",
+                    "position": 1,
+                }
+            ],
+        }
+    ]
+    swapped = EIHL_GAME.replace(
+        "/game/7209-gla-car", "/game/7210-car-gla"
+    )  # same files, codes the other way round
+    s = Session(
+        {
+            f"{S3}/eihl.hokejovyzapis.cz/table/2025/3.json": (404, ""),
+            f"{S3}/eihl.hokejovyzapis.cz/table/2026/3.json": (200, table),
+            f"{sources.EIHL_SITE}/": (200, EIHL_GAME + swapped),
+        }
+    )
     with pytest.raises(RuntimeError, match="two team files"):
         sources.eihl(s)
+
+
+def test_cba_decrypts_a_live_body_with_the_bundle_key(monkeypatch):
+    monkeypatch.delenv("SDV_ASSETS_API_PROXY", raising=False)
+    live = (Path(__file__).parent / "fixtures" / "cba_teamList.json").read_text(encoding="utf-8")
+    rows = sources.cba(Session({sources.CBA_API: (200, live)}))
+    assert len(rows) == 20
+    assert (rows[0]["entity_id"], rows[0]["entity_name"]) == ("29136", "北京控股")
+
+
+def test_del_prefers_the_svg_whichever_comes_first_and_newer_names_win():
+    home = (
+        '<img alt="Eisbären Berlin" src="/fileadmin/images/teams/2023/team_3.svg" />'
+        '<img alt="Eisbären Berlin" src="/fileadmin/_processed_/1/2/csm_team_3_0123abcd.png" />'
+    )
+    s = Session({
+        f"{S3}/de.hokejovyzapis.cz/tables/2025/1.json": (200, DEL_2025),
+        f"{S3}/de.hokejovyzapis.cz/tables/2026/1.json": (200, DEL_2026),
+        f"{sources.DEL_SITE}/": (200, home),
+    })
+    assert [(r["entity_id"], r["entity_name"], r["url"]) for r in sources.del_(s)] == [
+        ("3", "Eisbären Berlin", f"{sources.DEL_SITE}/fileadmin/images/teams/2023/team_3.svg")]
