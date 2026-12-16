@@ -21,6 +21,7 @@ import traceback
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 from PIL import Image
@@ -95,12 +96,16 @@ def sniff(body: bytes) -> tuple[str | None, int | None, int | None]:
 
 
 def fetch(session: requests.Session, url: str) -> dict:
+    extra = sources.IMAGE_HOSTS.get(urlsplit(url).hostname)
+    unreachable = False
     for attempt in range(4):
         try:
-            r = session.get(url, headers=sources.UA, timeout=60)
+            # an IMAGE_HOSTS host's headers go to that host only: no redirect may carry them elsewhere
+            r = session.get(url, headers={**sources.UA, **(extra or {})}, timeout=60, allow_redirects=extra is None)
         except requests.RequestException as e:
-            err = str(e)
+            err, unreachable = str(e), isinstance(e, requests.ConnectionError)
         else:
+            unreachable = False
             if r.status_code in (429, 500, 502, 503, 504):
                 err = f"HTTP {r.status_code}"
             else:
@@ -131,8 +136,8 @@ def fetch(session: requests.Session, url: str) -> dict:
                     "height": h,
                     "archive_url": f"{PUBLIC_BASE}/{sha[:2]}/{sha}.{ext}",
                 }
-        time.sleep(2**attempt)
-    return {"url": url, "ok": False, "error": err}
+        time.sleep(2**attempt if extra is None else max(2**attempt, sources.IMAGE_DELAY))  # a polite host: never closer
+    return {"url": url, "ok": False, "error": err, "unreachable": unreachable}
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -195,11 +200,27 @@ def main(names: list[str]) -> None:
     print(f"fetching {len(urls)} unique URLs with {WORKERS} workers", flush=True)
 
     results = {}
+    # hosts that asked for a gentler rate get one request at a time, IMAGE_DELAY apart, and each URL once
+    polite = [u for u in urls if urlsplit(u).hostname in sources.IMAGE_HOSTS]
+    if polite:
+        print(f"fetching {len(polite)} URLs one at a time from {sorted(sources.IMAGE_HOSTS)}", flush=True)
+    dead = set()  # hosts that could not be reached this run: don't spend four timeouts on each of their files
+    for i, u in enumerate(polite):
+        host = urlsplit(u).hostname
+        if host in dead:
+            results[u] = {"url": u, "ok": False, "error": f"not fetched: {host} was unreachable earlier this run"}
+            continue
+        if i:
+            time.sleep(sources.IMAGE_DELAY)
+        results[u] = fetch(session, u)
+        if results[u].get("unreachable"):
+            dead.add(host)
+    rest = [u for u in urls if u not in results]
     with ThreadPoolExecutor(WORKERS) as pool:
-        for i, res in enumerate(pool.map(lambda u: fetch(session, u), urls), 1):
+        for i, res in enumerate(pool.map(lambda u: fetch(session, u), rest), 1):
             results[res["url"]] = res
             if i % 500 == 0:
-                print(f"  {i}/{len(urls)}", flush=True)
+                print(f"  {i}/{len(rest)}", flush=True)
 
     # carry first_seen forward for images already in the manifest; keep rows this run didn't see
     old = read_csv(MANIFEST / "marks.csv")

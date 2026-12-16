@@ -17,7 +17,7 @@ mark after its source changes.
 | Column | Meaning |
 |---|---|
 | `level` | `team`, `division`, `conference`, `league` |
-| `league` | `nfl`, `nba`, `wnba`, `mlb`, `nhl`, `cfb`, `mbb`, `wbb`, `ncaa`, `soccer`, `ufl`, `xfl`, `usfl`, `pwhl`, `ahl`, `ohl`, `whl`, `qmjhl`, `ushl`, `echl`, `milb`, `cricket`, `aaf`, `nbagl`, `ncaa_baseball`, `ncaa_softball`, `ncaa_mhockey`, `ncaa_whockey`, `phf`, `nbl`, `fiba`, `iihf`, `sphl`, `chl`, `bchl`, `ajhl`, `sjhl`, `ojhl`, `cchl`, `gojhl`, `mhl`, `nojhl`, `vijhl`, `kijhl`, `mjhl`, `f1`, `cebl`, `easl`, `lba`, `cfl`, `euroleague`, `bnxt`, `aba`, `ibba`, `kzs`, `lkl`, `dbl`, `nbl_au`, `wnbl`, `kbl`, `bleague`, `shl`, `ha`, `magnus`, `elh`, `acb`, `feb`, `bbl`, `dbbl`, `vtb`, `wjbl`, `cba`, `plg`, `nl`, `sihf`, `liiga`, `del`, `icehl`, `eihl`, `metal` |
+| `league` | `nfl`, `nba`, `wnba`, `mlb`, `nhl`, `cfb`, `mbb`, `wbb`, `ncaa`, `soccer`, `ufl`, `xfl`, `usfl`, `pwhl`, `ahl`, `ohl`, `whl`, `qmjhl`, `ushl`, `echl`, `milb`, `cricket`, `aaf`, `nbagl`, `ncaa_baseball`, `ncaa_softball`, `ncaa_mhockey`, `ncaa_whockey`, `phf`, `nbl`, `fiba`, `iihf`, `sphl`, `chl`, `bchl`, `ajhl`, `sjhl`, `ojhl`, `cchl`, `gojhl`, `mhl`, `nojhl`, `vijhl`, `kijhl`, `mjhl`, `f1`, `cebl`, `easl`, `lba`, `cfl`, `euroleague`, `bnxt`, `aba`, `ibba`, `kzs`, `lkl`, `dbl`, `nbl_au`, `wnbl`, `kbl`, `bleague`, `shl`, `ha`, `magnus`, `elh`, `acb`, `feb`, `bbl`, `dbbl`, `vtb`, `wjbl`, `cba`, `plg`, `nl`, `sihf`, `liiga`, `del`, `icehl`, `eihl`, `metal`, `tpbl` |
 | `entity_id`, `entity_name` | The source's id and name for the team, group or league |
 | `program` | `pro`, `football`, `mens`, `womens` (Tennessee's Lady Vols mark is a `womens` row), `junior` (OHL/WHL/QMJHL/USHL and the junior A leagues), `national` (a `fiba` / `iihf` national team ESPN lists under one id for both genders, or with no gender), and the MiLB level (`aaa`, `aa`, `high_a`, `single_a`, `short_a`, `rookie`) |
 | `mark_type`, `variant` | `logo` / `wordmark`; `default`, `dark`, the ESPN brand-set variants, `on_light` / `on_dark`, … |
@@ -97,9 +97,13 @@ Official sources only:
     `cba` extra, `cryptography`; the host refuses datacenter IPs, so the one call goes through `SDV_ASSETS_API_PROXY`).
   - P. LEAGUE+ (`plg`): every season's standings page on pleagueofficial.com since 2020-21, by the site's club id
     (each page draws the club's current file, so rows carry no season).
+  - TPBL: the TPBL team id from every season's games in api.tpbl.basketball, with the logo tpbl.basketball's home page
+    draws for the team's slug (its build's `frontend/_nuxt/{slug}.{hash}.webp`; the `logos/` files the API names answer
+    403 AccessDenied, which this S3 bucket also answers for a key it does not hold). On the owner's ruling (2026-12-15)
+    capture fetches these with the site's Referer, one at a time, 2 s apart, and stores them like every other mark. From
+    a residential IP the build's files answered the same 200 without the Referer (2026-12-15).
   - Not covered (checked 2026-12-15 from a residential IP): TBF, whose app API (`miniappapi.tbf.org.tr`) now answers
-    every request, robots.txt included, with a Cloudflare challenge (403); and TPBL, whose logo files
-    (`assets.tpbl.basketball/logos/*.webp`, named in its game API) answer 403 AccessDenied.
+    every request, robots.txt included, with a Cloudflare challenge (403).
   - ACB, FEB, BBL/DBBL and W League sites carry terms on reuse, and sdv-py flags VTB as sanctions-sensitive; the owner
     signed off on archiving their marks (2026-11-25).
 - European hockey, from the sources sdv-py's families read and keyed by the same ids:
