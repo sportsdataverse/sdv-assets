@@ -544,6 +544,35 @@ def test_an_unreachable_proxy_falls_back_to_direct_for_the_run(monkeypatch):
     assert [bool(p) for p in calls] == [True, False, False]  # one failed proxied call, then direct
 
 
+def test_a_passing_403_is_retried_and_the_last_try_goes_direct(monkeypatch):
+    """2026-12-01: one 403 from ESPN's core API failed the whole espn_seasons source."""
+    monkeypatch.setenv("SDV_ASSETS_API_PROXY", "http://user:pass@proxy:7000")
+    monkeypatch.setattr(sources, "_PROXY_DOWN", [])
+    monkeypatch.setattr(sources.time, "sleep", lambda s: None)
+
+    def session(statuses, calls):
+        class Session:
+            def get(self, url, proxies=None, **_):
+                calls.append(bool(proxies))
+                return _response(statuses.pop(0), {"ok": True})
+
+        return Session()
+
+    calls = []
+    assert sources._get_json(session([403, 200], calls), "https://sports.core.api.espn.com/a") == {"ok": True}
+    assert calls == [True, True]
+    calls = []
+    assert sources._get_json(session([403, 403, 200], calls), "https://sports.core.api.espn.com/a") == {"ok": True}
+    assert calls == [True, True, False]
+    calls = []
+    with pytest.raises(sources.requests.HTTPError):  # a lasting refusal still fails the source
+        sources._get_json(session([403, 403, 403], calls), "https://sports.core.api.espn.com/a")
+    calls = []
+    with pytest.raises(sources.requests.HTTPError):  # a missing page is an answer, not a blip
+        sources._get_json(session([404], calls), "https://sports.core.api.espn.com/a")
+    assert calls == [True]
+
+
 def test_cfbplotr_wordmarks_are_pinned_legacy_rows_keyed_by_espn_id():
     rows = sources.cfbplotr_wordmarks(None)
     assert sources.cfbplotr_wordmarks in sources.SOURCES  # in the default capture, not only callable

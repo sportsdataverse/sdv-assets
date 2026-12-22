@@ -94,20 +94,31 @@ def row(
 def _get_json(session, url, use_proxy=True, headers=None):
     """JSON API calls. ESPN's site API blocks datacenter IPs after heavy traffic, so these few calls can go
     through a proxy (SDV_ASSETS_API_PROXY, a full proxy URL); image downloads never do. The MLB Stats API
-    refuses that proxy (403), so its calls pass ``use_proxy=False``. ``headers`` go with the User-Agent."""
-    proxy = os.environ.get("SDV_ASSETS_API_PROXY") if use_proxy and not _PROXY_DOWN else None
+    refuses that proxy (403), so its calls pass ``use_proxy=False``. ``headers`` go with the User-Agent.
+
+    A 403, 429 or 5xx is tried twice more, the last time without the proxy: one stray 403 in thousands of calls
+    cost the 2026-12-01 capture all of ``espn_seasons``."""
     hdr = {**UA, **(headers or {})}
-    try:
-        r = session.get(url, headers=hdr, timeout=60, proxies={"http": proxy, "https": proxy} if proxy else None)
-    except requests.exceptions.ProxyError as e:
-        if not proxy:
-            raise
-        # an unreachable proxy (its account lapsed, 2026-11-01) must not cost the whole capture: go direct for the run
-        print(f"proxy unreachable ({type(e).__name__}); API calls go direct for the rest of this run")
-        _PROXY_DOWN.append(True)
-        r = session.get(url, headers=hdr, timeout=60)
+    for attempt in range(3):
+        proxy = os.environ.get("SDV_ASSETS_API_PROXY") if use_proxy and not _PROXY_DOWN and attempt < 2 else None
+        try:
+            r = session.get(url, headers=hdr, timeout=60, proxies={"http": proxy, "https": proxy} if proxy else None)
+        except requests.exceptions.ProxyError as e:
+            if not proxy:
+                raise
+            # an unreachable proxy (its account lapsed, 2026-11-01) must not cost the whole capture: go direct for the run
+            print(f"proxy unreachable ({type(e).__name__}); API calls go direct for the rest of this run")
+            _PROXY_DOWN.append(True)
+            r = session.get(url, headers=hdr, timeout=60)
+        if attempt == 2 or r.status_code not in RETRY_STATUS:
+            break
+        time.sleep(RETRY_WAIT * (attempt + 1))
     r.raise_for_status()
     return r.json()
+
+
+RETRY_STATUS = {403, 429, 500, 502, 503, 504}
+RETRY_WAIT = 2.0  # seconds before the second try; twice that before the third
 
 
 _PROXY_DOWN: list[bool] = []  # set once a proxied call fails to connect
