@@ -17,7 +17,7 @@ mark after its source changes.
 | Column | Meaning |
 |---|---|
 | `level` | `team`, `division`, `conference`, `league` |
-| `league` | `nfl`, `nba`, `wnba`, `mlb`, `nhl`, `cfb`, `mbb`, `wbb`, `ncaa`, `soccer`, `ufl`, `xfl`, `usfl`, `pwhl`, `ahl`, `ohl`, `whl`, `qmjhl`, `ushl`, `echl`, `milb`, `cricket`, `aaf`, `nbagl`, `ncaa_baseball`, `ncaa_softball`, `ncaa_mhockey`, `ncaa_whockey`, `phf`, `nbl`, `fiba`, `iihf`, `sphl`, `chl`, `bchl`, `ajhl`, `sjhl`, `ojhl`, `cchl`, `gojhl`, `mhl`, `nojhl`, `vijhl`, `kijhl`, `mjhl`, `f1`, `cebl`, `easl`, `lba`, `cfl`, `euroleague`, `bnxt`, `aba`, `ibba`, `kzs`, `lkl`, `dbl`, `nbl_au`, `wnbl`, `kbl`, `bleague`, `shl`, `ha`, `magnus`, `elh`, `acb`, `feb`, `bbl`, `dbbl`, `vtb`, `wjbl`, `cba`, `plg`, `nl`, `sihf`, `liiga`, `del`, `icehl`, `eihl`, `metal`, `tpbl` |
+| `league` | `nfl`, `nba`, `wnba`, `mlb`, `nhl`, `cfb`, `mbb`, `wbb`, `ncaa`, `soccer`, `ufl`, `xfl`, `usfl`, `pwhl`, `ahl`, `ohl`, `whl`, `qmjhl`, `ushl`, `echl`, `milb`, `cricket`, `aaf`, `nbagl`, `ncaa_baseball`, `ncaa_softball`, `ncaa_mhockey`, `ncaa_whockey`, `phf`, `nbl`, `fiba`, `iihf`, `sphl`, `chl`, `bchl`, `ajhl`, `sjhl`, `ojhl`, `cchl`, `gojhl`, `mhl`, `nojhl`, `vijhl`, `kijhl`, `mjhl`, `f1`, `cebl`, `easl`, `lba`, `cfl`, `euroleague`, `bnxt`, `aba`, `ibba`, `kzs`, `lkl`, `dbl`, `nbl_au`, `wnbl`, `kbl`, `bleague`, `shl`, `ha`, `magnus`, `elh`, `acb`, `feb`, `bbl`, `dbbl`, `vtb`, `wjbl`, `cba`, `plg`, `nl`, `sihf`, `liiga`, `del`, `icehl`, `eihl`, `metal`, `tpbl`, `pll`, `nll`, `afl`, `nrl`, `tgl`, `wtgl`, `rugby`, `ncaa_mlacrosse`, `ncaa_wlacrosse`, `ncaa_mvolleyball`, `ncaa_wvolleyball`, `ncaa_fieldhockey`, `ncaa_mwaterpolo`, `ncaa_wwaterpolo`, and `golf`, `mma`, `racing` (league marks only) |
 | `entity_id`, `entity_name` | The source's id and name for the team, group or league |
 | `program` | `pro`, `football`, `mens`, `womens` (Tennessee's Lady Vols mark is a `womens` row), `junior` (OHL/WHL/QMJHL/USHL and the junior A leagues), `national` (a `fiba` / `iihf` national team ESPN lists under one id for both genders, or with no gender), and the MiLB level (`aaa`, `aa`, `high_a`, `single_a`, `short_a`, `rookie`) |
 | `mark_type`, `variant` | `logo` / `wordmark`; `default`, `dark`, the ESPN brand-set variants, `on_light` / `on_dark`, … |
@@ -59,6 +59,10 @@ Official sources only:
 - ESPN soccer: every club in every competition ESPN lists (219 on 2026-09-30), with each club's competitions in `manifest/soccer_competitions.csv`.
 - ESPN's NBA G League, college baseball, college softball (filed under baseball) and men's/women's college hockey team lists.
   ESPN keeps one id per school across its college sports, so these share images with `cfb`/`mbb`/`wbb`.
+- ESPN's lists for lacrosse (`pll`, `nll`, men's and women's college), college volleyball, field hockey and water polo, the
+  AFL, the NRL, TGL and WTGL, and rugby union: every competition ESPN lists, clubs and countries, pooled into one `rugby`
+  league keyed by ESPN team id. `golf`, `mma` and `racing` hold league marks only, keyed by ESPN's league slug (`pga`,
+  `ufc`, `irl`). ESPN shows a generic sport icon where it has no league mark; those icons are not archived.
 - ESPN's NBL (Australia) and national teams, pooled into one league per sport: `fiba` (ESPN's FIBA World Cup and men's /
   women's Olympic basketball lists) and `iihf` (men's and women's Olympic ice hockey). One row per ESPN team id and logo.
 - ESPN's XFL (2020, 2023) and UFL (2024 on) team lists by season, captured from ESPN's per-league files (`xfl/500/dal.png`).
