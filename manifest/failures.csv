@@ -635,6 +635,8 @@ team,milb,717,VSL Marlins/Nationals,rookie,logo,default,,,mlbstatic,https://www.
 team,milb,717,VSL Marlins/Nationals,rookie,logo,primary_on_light,,,mlbstatic,https://www.mlbstatic.com/team-logos/team-primary-on-light/717.svg,"HTTP 404, not an image (14 B)",2026-12-01
 team,milb,717,VSL Marlins/Nationals,rookie,wordmark,on_light,,,mlbstatic,https://www.mlbstatic.com/team-logos/team-wordmark-on-light/717.svg,"HTTP 404, not an image (14 B)",2026-12-01
 team,mjhl,18,Winnipeg Saints,junior,logo,default,2011,2012,hockeytech,https://lscluster.hockeytech.com/download.php?file_path=img/logos/18.jpg&liaf=1&client_code=mjhl,"HTTP 200, not an image (43 B)",2026-12-01
+team,nll,125424,Oshawa FireWolves,pro,logo,secondary_logo_black,,,espn,https://a.espncdn.com/guid/da243883-c1fc-3bee-9256-0d2dc67829fc/logos/secondary_logo_black.png,"HTTP 200, not an image (65380 B)",2026-12-23
+team,nll,125424,Oshawa FireWolves,pro,logo,secondary_logo_white,,,espn,https://a.espncdn.com/guid/da243883-c1fc-3bee-9256-0d2dc67829fc/logos/secondary_logo_white.png,"HTTP 200, not an image (65380 B)",2026-12-23
 team,nojhl,25,Kanata Stallions,junior,logo,default,2006,2006,hockeytech,https://lscluster.hockeytech.com/download.php?file_path=img/logos/25.jpg&liaf=1&client_code=nojhl,"HTTP 200, not an image (43 B)",2026-12-01
 team,ohl,3,North Bay Centennials,junior,logo,default,1999,2002,hockeytech,https://lscluster.hockeytech.com/download.php?file_path=img/logos/3.jpg&liaf=1&client_code=ohl,"HTTP 200, not an image (43 B)",2026-12-01
 team,ojhl,122,Team Blue ,junior,logo,default,2017,2017,hockeytech,https://lscluster.hockeytech.com/download.php?file_path=img/logos/122.jpg&liaf=1&client_code=ojhl,"HTTP 200, not an image (43 B)",2026-12-01
