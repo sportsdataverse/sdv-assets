@@ -620,8 +620,9 @@ ESPN_MORE_MARKS = [
 ]
 
 
-# (league, team id, file): logos ESPN shows on the wrong team, seen on 2026-12-23. Only that file is left out, so the
-# team's own mark is archived once ESPN corrects it.
+# (league, team id, file): logos ESPN shows on the wrong team, seen on 2026-12-23. Only that file is left out: a team's own
+# mark under another file name is archived as soon as ESPN has it. Where ESPN corrects the file in place (as it would for
+# `125254.png`), take the entry out by hand.
 ESPN_WRONG_LOGOS = {
     ("afl", "19", "gcfc.png"),  # a second "Sydney Swans" with the Gold Coast Suns' mark (the Swans are id 4)
     ("ncaa_mvolleyball", "125254", "125254.png"),  # Maryville (MO) Saints: the Scots of Maryville College, Tennessee
@@ -643,17 +644,26 @@ def _espn_core_refs(session, url):
         raise
     if data.get("pageCount", 1) > 1:
         raise RuntimeError(f"{url} has more than one page of 1000: read them all")
-    return [i["$ref"].replace("http://", "https://") for i in data.get("items", [])]
+    refs = [i["$ref"].replace("http://", "https://") for i in data.get("items", [])]
+    if stray := [ref for ref in refs if not ref.startswith(f"{ESPN_CORE}/")]:
+        raise RuntimeError(f"{url} points outside ESPN's API: {stray[0]}")
+    return refs
 
 
 def _espn_all_teams(session, sport, league):
     """A league's teams from ESPN's site API, completed with the ones only Core v2 lists. A negative id is a bracket
-    placeholder ("TBD"), not a team."""
+    placeholder ("TBD"), not a team. Core listed every league but some rugby competitions (between editions) on 2026-12-23,
+    so an empty Core list is an error elsewhere: the site list alone may have gaps."""
     teams = {str(t["id"]): t for t in _espn_site_teams(session, sport, league)}
-    for ref in _espn_core_refs(session, f"{ESPN_CORE}/{sport}/leagues/{league}/teams"):
+    refs = _espn_core_refs(session, f"{ESPN_CORE}/{sport}/leagues/{league}/teams")
+    if not refs and sport != "rugby":
+        raise RuntimeError(f"ESPN's core API lists no teams for {sport}/{league}")
+    for ref in refs:
         tid = re.search(r"/teams/(-?\d+)", ref).group(1)
         if tid not in teams and not tid.startswith("-"):
             teams[tid] = _get_json(session, ref)
+            if str(teams[tid]["id"]) != tid:
+                raise RuntimeError(f"{ref} answered with team {teams[tid]['id']}")
     return [t for tid, t in teams.items() if not tid.startswith("-")]
 
 
@@ -669,8 +679,6 @@ def espn_more(session):
         *[("rugby", "rugby", slug, None) for slug in rugby],
     ]:
         teams = _espn_all_teams(session, sport, espn_league)
-        if not teams and league != "rugby":  # some rugby competitions have no teams between editions
-            raise RuntimeError(f"espn_more: no teams for {league}")
         for t in teams:
             # ESPN joins school and nickname, so a school without one reads "Seattle University null"
             name = re.sub(r"\s+null$", "", t.get("displayName") or "")
@@ -682,6 +690,8 @@ def espn_more(session):
                     row("team", league, t["id"], name, logo["href"], "espn", variant=_variant(logo.get("rel", [])),
                         program=program),
                 )
+    if not any(league == "rugby" for league, *_ in out):
+        raise RuntimeError(f"espn_more: {len(rugby)} rugby competitions listed but no team logos returned")
     return [
         *out.values(),
         *[

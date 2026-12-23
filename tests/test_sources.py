@@ -297,10 +297,14 @@ def test_espn_more_fails_rather_than_publish_a_gap(monkeypatch):
     site, core = sources.ESPN_SITE, sources.ESPN_CORE
     monkeypatch.setattr(sources, "RETRY_WAIT", 0)
     for changed, error in [
-        ({f"{site}/rugby-league/3/": (200, _teams()), f"{core}/rugby-league/leagues/3/teams?": (400, {})}, RuntimeError),
+        ({f"{core}/rugby-league/leagues/3/teams?": (400, {})}, RuntimeError),  # the site list alone may have gaps
         ({f"{core}/rugby-league/leagues/3/teams?": (403, {})}, requests.HTTPError),
         ({f"{core}/rugby-league/leagues/3/teams?": (200, {"pageCount": 2, "items": []})}, RuntimeError),
         ({f"{core}/rugby/leagues?": (200, {"items": []})}, RuntimeError),
+        ({f"{site}/rugby/{i}/": (404, {}) for i in (10, 20)} | {f"{core}/rugby/leagues/{i}/teams?": (400, {}) for i in (10, 20)},
+         RuntimeError),  # every rugby competition empty
+        ({f"{core}/rugby-league/leagues/3/teams?": (200, {"items": [{"$ref": "https://example.com/teams/8"}]})}, RuntimeError),
+        ({f"{core}/volleyball/leagues/womens-college-volleyball/teams/610": (200, {"id": "611"})}, RuntimeError),
     ]:
         with pytest.raises(error):
             sources.espn_more(_more_session(monkeypatch, **changed))
