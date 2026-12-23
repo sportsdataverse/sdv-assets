@@ -245,6 +245,90 @@ def test_espn_teams_pools_several_espn_lists_into_one_row_per_team_id(monkeypatc
     ]
 
 
+def _more_session(monkeypatch, **changed):
+    monkeypatch.setattr(sources, "ESPN_MORE_LEAGUES", [
+        ("nrl", "rugby-league", "3", "pro"),
+        ("ncaa_wvolleyball", "volleyball", "womens-college-volleyball", "womens"),
+    ])
+    site, core = sources.ESPN_SITE, sources.ESPN_CORE
+    insecure = core.replace("https://", "http://")  # how Core v2 writes its $refs
+
+    def team(tid, name, *logos):
+        return {"id": tid, "displayName": name, "logos": list(logos)}
+
+    def png(tid, folder="500"):
+        return f"{sources.ESPN}/rugby/{folder}/{tid}.png"
+
+    def refs(sport, league, *ids):
+        return (200, {"pageCount": 1, "items": [{"$ref": f"{insecure}/{sport}/leagues/{league}/teams/{i}?lang=en"} for i in ids]})
+
+    lions = team("1", "Lions", _logo(png(1), "default"), _logo(png(1, "500-dark"), "dark"))
+    return FakeSession({
+        f"{core}/rugby/leagues?": (200, {"items": [{"$ref": f"{insecure}/rugby/leagues/{i}?lang=en"} for i in (10, 20, 30)]}),
+        f"{site}/rugby/10/": (200, _teams(lions)),
+        f"{core}/rugby/leagues/10/teams?": refs("rugby", 10),
+        f"{site}/rugby/20/": (200, _teams(lions, team("2", "Bulls", _logo(png(2), "default")))),
+        f"{core}/rugby/leagues/20/teams?": refs("rugby", 20, 1, 2),
+        f"{site}/rugby/30/": (404, {}),
+        f"{core}/rugby/leagues/30/teams?": (400, {}),  # a competition between editions
+        f"{site}/rugby-league/3/": (200, _teams(team("7", "Storm", _logo(png(7), "default")))),
+        f"{core}/rugby-league/leagues/3/teams?": refs("rugby-league", 3, 7),
+        f"{site}/volleyball/womens-college-volleyball/": (200, _teams()),
+        f"{core}/volleyball/leagues/womens-college-volleyball/teams?": refs("volleyball", "womens-college-volleyball", 610, -2),
+        f"{core}/volleyball/leagues/womens-college-volleyball/teams/610": (
+            200, team("610", "Seattle University null", _logo(png(610), "default"))),
+        **changed,
+    })
+
+
+def test_espn_more_pools_rugby_and_completes_the_site_list_from_core(monkeypatch):
+    rows = sources.espn_more(_more_session(monkeypatch))
+    teams = [r for r in rows if r["level"] == "team"]
+    assert sorted((r["league"], r["entity_id"], r["entity_name"], r["variant"], r["program"]) for r in teams) == [
+        ("ncaa_wvolleyball", "610", "Seattle University", "default", "womens"),  # only in Core; -2 is a "TBD" slot
+        ("nrl", "7", "Storm", "default", "pro"),
+        ("rugby", "1", "Lions", "dark", None),  # in two competitions: one row per logo
+        ("rugby", "1", "Lions", "default", None),
+        ("rugby", "2", "Bulls", "default", None),
+    ]
+
+
+def test_espn_more_fails_rather_than_publish_a_gap(monkeypatch):
+    site, core = sources.ESPN_SITE, sources.ESPN_CORE
+    monkeypatch.setattr(sources, "RETRY_WAIT", 0)
+    for changed, error in [
+        ({f"{core}/rugby-league/leagues/3/teams?": (400, {})}, RuntimeError),  # the site list alone may have gaps
+        ({f"{core}/rugby-league/leagues/3/teams?": (403, {})}, requests.HTTPError),
+        ({f"{core}/rugby-league/leagues/3/teams?": (200, {"pageCount": 2, "items": []})}, RuntimeError),
+        ({f"{core}/rugby/leagues?": (200, {"items": []})}, RuntimeError),
+        ({f"{site}/rugby/{i}/": (404, {}) for i in (10, 20)} | {f"{core}/rugby/leagues/{i}/teams?": (400, {}) for i in (10, 20)},
+         RuntimeError),  # every rugby competition empty
+        ({f"{core}/rugby-league/leagues/3/teams?": (200, {"items": [{"$ref": "https://example.com/teams/8"}]})}, RuntimeError),
+        ({f"{core}/volleyball/leagues/womens-college-volleyball/teams/610": (200, {"id": "611"})}, RuntimeError),
+    ]:
+        with pytest.raises(error):
+            sources.espn_more(_more_session(monkeypatch, **changed))
+
+
+def test_espn_more_leaves_out_a_logo_espn_shows_on_the_wrong_team(monkeypatch):
+    def rows(file):
+        team = {"id": "25920", "displayName": "Perpignan", "logos": [_logo(f"{sources.ESPN}/{file}", "default")]}
+        session = _more_session(monkeypatch, **{f"{sources.ESPN_SITE}/rugby/10/": (200, _teams(team))})
+        return [r for r in sources.espn_more(session) if r["entity_id"] == "25920"]
+
+    assert rows("countries/500/usa.png") == []  # the flag of the United States
+    assert len(rows("rugby/teams/500/25920.png")) == 1  # its own mark, once ESPN has it
+
+
+def test_espn_more_league_marks_are_marks_not_espns_generic_sport_icons(monkeypatch):
+    marks = [r for r in sources.espn_more(_more_session(monkeypatch)) if r["level"] == "league"]
+    assert len({(r["league"], r["entity_id"], r["variant"]) for r in marks}) == len(marks)
+    assert len({r["url"] for r in marks}) == len(marks)
+    for r in marks:
+        assert r["url"].startswith("https://a.espncdn.com/") and "/redesign/" not in r["url"] and "combiner" not in r["url"]
+    assert {("pll", "PLL"), ("golf", "pga"), ("mma", "ufc"), ("racing", "irl")} <= {(r["league"], r["entity_id"]) for r in marks}
+
+
 def test_nhl_playoff_marks_are_the_conference_final_wordmarks_by_bracket_year(monkeypatch):
     png = "https://assets.nhle.com/logos/playoffs/png"
 

@@ -563,6 +563,144 @@ def espn_soccer(session):
     return out
 
 
+# (sdv league, ESPN sport, ESPN league, program) of the leagues added on 2026-12-23. Not part of ESPN_LEAGUES: the site
+# API leaves out some of their teams, or has no list at all, so Core v2's list completes each one.
+ESPN_MORE_LEAGUES = [
+    ("pll", "lacrosse", "pll", "pro"),
+    ("nll", "lacrosse", "nll", "pro"),
+    ("afl", "australian-football", "afl", "pro"),
+    ("nrl", "rugby-league", "3", "pro"),
+    ("tgl", "golf", "tgl", "pro"),
+    ("wtgl", "golf", "wtgl", "pro"),
+    # one id per school across ESPN's college sports, as in ESPN_LEAGUES
+    ("ncaa_mlacrosse", "lacrosse", "mens-college-lacrosse", "mens"),
+    ("ncaa_wlacrosse", "lacrosse", "womens-college-lacrosse", "womens"),
+    ("ncaa_mvolleyball", "volleyball", "mens-college-volleyball", "mens"),
+    ("ncaa_wvolleyball", "volleyball", "womens-college-volleyball", "womens"),
+    ("ncaa_fieldhockey", "field-hockey", "womens-college-field-hockey", "womens"),
+    ("ncaa_mwaterpolo", "water-polo", "mens-college-water-polo", "mens"),
+    ("ncaa_wwaterpolo", "water-polo", "womens-college-water-polo", "womens"),
+]
+
+# (league, entity id, name, file, variant): the league marks ESPN has for the leagues above and for the sports of single
+# athletes, which are pooled (`golf`, `mma`, `racing`, `rugby`) and keyed by ESPN's league slug. ESPN's league pages show
+# a generic sport icon (`/redesign/assets/img/icons/ESPN-icon-rugby.png`) where it has no mark: those are left out, so
+# the ATP, WTA, Korn Ferry Tour, NASCAR, and most rugby competitions and MMA promotions have none here.
+_LEAGUE_PNG = "leagues/{}/{}.png"
+ESPN_MORE_MARKS = [
+    *[
+        (league, entity, name, _LEAGUE_PNG.format(folder, file), variant)
+        for league, entity, name, file in [
+            ("pll", "PLL", "Premier Lacrosse League", "pll"),
+            ("tgl", "TGL", "TGL", "tgl"),
+            ("golf", "pga", "PGA Tour", "pgatour"),
+            ("golf", "lpga", "LPGA Tour", "lpga"),
+            ("golf", "liv", "LIV Golf", "livgolf"),
+        ]
+        for folder, variant in [("500", "default"), ("500-dark", "dark")]
+    ],
+    ("afl", "AFL", "Australian Football League", _LEAGUE_PNG.format("500", "afl"), "default"),
+    ("nrl", "NRL", "National Rugby League", _LEAGUE_PNG.format("500", "nrl"), "default"),
+    ("f1", "F1", "Formula 1", _LEAGUE_PNG.format("500", "f1"), "default"),
+    ("mma", "ufc", "Ultimate Fighting Championship", _LEAGUE_PNG.format("500", "ufc"), "default"),
+    ("mma", "pfl", "Professional Fighters League", _LEAGUE_PNG.format("500", "pfl"), "default"),
+    ("golf", "eur", "DP World Tour", "https://a.espncdn.com/i/espn/teamlogos/500/european_tour.png", "default"),
+    ("golf", "champions-tour", "PGA Tour Champions", "https://a.espncdn.com/i/espn/teamlogos/500/pga_champions_tour.png", "default"),
+    ("racing", "irl", "IndyCar Series", "https://a.espncdn.com/i/espn/teamlogos/500/indycar_series.png", "default"),
+    *[
+        (league, entity, name, f"https://a.espncdn.com/guid/{guid}/logos/{file}.png", variant)
+        for league, entity, name, guid, file, variant in [
+            ("nll", "NLL", "National Lacrosse League", "5f77fe12-e54f-41a1-904e-77135452f348", "default", "default"),
+            ("nll", "NLL", "National Lacrosse League", "5f77fe12-e54f-41a1-904e-77135452f348", "default-dark", "dark"),
+            ("wtgl", "WTGL", "WTGL", "ecc86845-0595-320d-8f1c-15a405d99ddb", "default", "default"),
+            ("rugby", "180659", "Six Nations", "3c68c9b2-7e7c-3a78-9f96-cb954d22809d", "default-dark", "dark"),
+            ("rugby", "267979", "Gallagher Prem", "b207ec86-a61d-31fc-8834-4777d50755aa", "default-dark", "dark"),
+        ]
+    ],
+]
+
+
+# (league, team id, file): logos ESPN shows on the wrong team, seen on 2026-12-23. Only that file is left out: a team's own
+# mark under another file name is archived as soon as ESPN has it. Where ESPN corrects the file in place (as it would for
+# `125254.png`), take the entry out by hand.
+ESPN_WRONG_LOGOS = {
+    ("afl", "19", "gcfc.png"),  # a second "Sydney Swans" with the Gold Coast Suns' mark (the Swans are id 4)
+    ("ncaa_mvolleyball", "125254", "125254.png"),  # Maryville (MO) Saints: the Scots of Maryville College, Tennessee
+    ("rugby", "25920", "usa.png"),  # Perpignan: the flag of the United States
+    ("rugby", "25933", "can.png"),  # Canterbury: Canada
+    ("rugby", "25940", "man.png"),  # Manawatu: the Isle of Man
+    ("rugby", "25942", "nor.png"),  # Northland: Norway
+    ("rugby", "289230", "gre.png"),  # Great Britain Women 7s: Greece
+}
+
+
+def _espn_core_refs(session, url):
+    """The $refs of a Core v2 list; [] for a competition ESPN has no season for (400 or 404)."""
+    try:
+        data = _get_json(session, f"{url}?limit=1000")
+    except requests.HTTPError as e:
+        if e.response is not None and e.response.status_code in (400, 404):
+            return []
+        raise
+    if data.get("pageCount", 1) > 1:
+        raise RuntimeError(f"{url} has more than one page of 1000: read them all")
+    refs = [i["$ref"].replace("http://", "https://") for i in data.get("items", [])]
+    if stray := [ref for ref in refs if not ref.startswith(f"{ESPN_CORE}/")]:
+        raise RuntimeError(f"{url} points outside ESPN's API: {stray[0]}")
+    return refs
+
+
+def _espn_all_teams(session, sport, league):
+    """A league's teams from ESPN's site API, completed with the ones only Core v2 lists. A negative id is a bracket
+    placeholder ("TBD"), not a team. Core listed every league but some rugby competitions (between editions) on 2026-12-23,
+    so an empty Core list is an error elsewhere: the site list alone may have gaps."""
+    teams = {str(t["id"]): t for t in _espn_site_teams(session, sport, league)}
+    refs = _espn_core_refs(session, f"{ESPN_CORE}/{sport}/leagues/{league}/teams")
+    if not refs and sport != "rugby":
+        raise RuntimeError(f"ESPN's core API lists no teams for {sport}/{league}")
+    for ref in refs:
+        tid = re.search(r"/teams/(-?\d+)", ref).group(1)
+        if tid not in teams and not tid.startswith("-"):
+            teams[tid] = _get_json(session, ref)
+            if str(teams[tid]["id"]) != tid:
+                raise RuntimeError(f"{ref} answered with team {teams[tid]['id']}")
+    return [t for tid, t in teams.items() if not tid.startswith("-")]
+
+
+def espn_more(session):
+    """Team logos of ESPN_MORE_LEAGUES and of every rugby union competition ESPN lists (clubs and countries share one
+    id space, so they are one ``rugby`` league, as soccer's clubs are), plus ESPN_MORE_MARKS."""
+    rugby = [ref.split("/leagues/")[1].split("?")[0] for ref in _espn_core_refs(session, f"{ESPN_CORE}/rugby/leagues")]
+    if not rugby:
+        raise RuntimeError("espn_more: ESPN listed no rugby competitions")
+    out = {}
+    for league, sport, espn_league, program in [
+        *ESPN_MORE_LEAGUES,
+        *[("rugby", "rugby", slug, None) for slug in rugby],
+    ]:
+        teams = _espn_all_teams(session, sport, espn_league)
+        for t in teams:
+            # ESPN joins school and nickname, so a school without one reads "Seattle University null"
+            name = re.sub(r"\s+null$", "", t.get("displayName") or "")
+            for logo in t.get("logos") or []:
+                if (league, str(t["id"]), logo["href"].rsplit("/", 1)[-1]) in ESPN_WRONG_LOGOS:
+                    continue
+                out.setdefault(
+                    (league, str(t["id"]), logo["href"]),
+                    row("team", league, t["id"], name, logo["href"], "espn", variant=_variant(logo.get("rel", [])),
+                        program=program),
+                )
+    if not any(league == "rugby" for league, *_ in out):
+        raise RuntimeError(f"espn_more: {len(rugby)} rugby competitions listed but no team logos returned")
+    return [
+        *out.values(),
+        *[
+            row("league", league, entity, name, f if f.startswith("https://") else f"{ESPN}/{f}", "espn", variant=variant)
+            for league, entity, name, f, variant in ESPN_MORE_MARKS
+        ],
+    ]
+
+
 # (sdv league, ESPN sport, ESPN league, seasons): per-season team lists from ESPN's core API, for leagues whose
 # teams changed from season to season; the site API's current list only shows today's teams.
 ESPN_SEASONS = [
@@ -2360,7 +2498,7 @@ def cfbplotr_wordmarks(session):
 
 
 SOURCES = [
-    espn_teams, espn_groups, espn_static, nhl_catalog, nhl_playoff_marks, mlbstatic, nflverse, espn_soccer, espn_seasons, hockeytech, milb, fox_usfl, espn_cricket, aaf_strip, phf_wayback, ncaa_com, wayback_marks,
+    espn_teams, espn_groups, espn_static, nhl_catalog, nhl_playoff_marks, mlbstatic, nflverse, espn_soccer, espn_more, espn_seasons, hockeytech, milb, fox_usfl, espn_cricket, aaf_strip, phf_wayback, ncaa_com, wayback_marks,
     f1_media, f1_history, cebl, easl, lba,
     euroleague, bnxt, aba, ibba, kzs, lkl, dbl, nbl_rosetta, kbl, bleague, shl, ha, magnus, elh,
     acb, feb, scb, vtb, wjbl,
