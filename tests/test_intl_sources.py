@@ -1077,6 +1077,27 @@ def test_scb_derives_the_secret_from_the_page_key_and_keeps_bbl_and_dbbl_apart(
     ]
 
 
+def test_scb_keeps_the_mens_league_when_the_womens_host_refuses_the_secret(monkeypatch):
+    """January 2027: api-1.dbbl.scb.world answers 403 "No valid api key provided." to the secret BBL still takes."""
+    _nosleep(monkeypatch)
+    bbl, dbbl = sources.SCB_HOSTS["bbl"], sources.SCB_HOSTS["dbbl"]
+    team = {"name": "ALBA BERLIN", "teamId": "413", "logoUrl": f"{bbl}/images/teams/logo/2026/413"}
+    answers = {
+        sources.SCB_KEY_PAGE: _response(200, text='{"key":"abcd:efgh:ijkl:mnop:qrst:uvwx:yz01:2345"}'),
+        f"{bbl}/seasons": _response(200, [{"id": 2026, "isActive": True}]),
+        f"{bbl}/seasons/2026": _response(200, {"id": 2026, "teams": [team]}),
+        f"{dbbl}/seasons": _response(403, {"status": "error", "error": "No valid api key provided."}),
+    }
+
+    class Session:
+        def get(self, url, **_):
+            return answers[url]
+
+    with pytest.raises(sources.PartlyFailed, match="dbbl .HTTPError: 403") as e:
+        sources.scb(Session())
+    assert [(r["league"], r["entity_id"]) for r in e.value.rows] == [("bbl", "413")]
+
+
 def test_vtb_keys_by_infobasket_team_id_from_the_season_calendar(monkeypatch):
     monkeypatch.setattr(sources, "VTB_DELAY", 0)
     game = {
