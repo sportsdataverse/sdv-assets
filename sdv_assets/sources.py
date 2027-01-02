@@ -2086,6 +2086,7 @@ def feb(session):
 
 # The SCB API behind easycredit-bbl.de (BBL) and toyota-dbbl.de (DBBL): x-api-key publicWebUser plus an x-api-secret
 # that rotates; it is the "key" embedded in an easycredit-bbl.de page, reversed, ':' -> '-' (sdv-py scb_runtime).
+# Since January 2027 the DBBL host refuses that secret ("No valid api key provided.", 403) and toyota-dbbl.de embeds none.
 # The secret is never printed. Logo files need no header and are per (season, team): /images/teams/logo/{season}/{id}.
 SCB_HOSTS = {
     "bbl": "https://api.basketball-bundesliga.de",
@@ -2095,11 +2096,21 @@ SCB_KEY_PAGE = "https://www.easycredit-bbl.de/"
 SCB_DELAY = 2.0
 
 
+class PartlyFailed(RuntimeError):
+    """A source that could read some of its leagues: ``rows`` are the ones it did read. The capture keeps them and still
+    counts the source as failed."""
+
+    def __init__(self, message, rows):
+        super().__init__(message)
+        self.rows = rows
+
+
 def scb(session):
     """BBL and DBBL team logos from the SCB API, keyed by the SCB team id (sdv-py ``scb_season_teams`` ``team_id``;
     ``season_team_id`` equals it). League ``bbl`` or ``dbbl`` (sdv-py's ``league`` argument): the two hosts share
     one API and their ids are separate key spaces. Every season ``/seasons`` lists (BBL from 2002-03; DBBL answers no
-    teams before its first covered season); ``valid_from`` = ``valid_to`` = the SDV END year (seasonId + 1)."""
+    teams before its first covered season); ``valid_from`` = ``valid_to`` = the SDV END year (seasonId + 1). A host
+    that fails costs only its own league (:class:`PartlyFailed`)."""
     page = session.get(SCB_KEY_PAGE, headers={**UA, "Accept": "text/html"}, timeout=60)
     page.raise_for_status()
     key = next(
@@ -2121,24 +2132,33 @@ def scb(session):
         r.raise_for_status()
         return r.json()
 
-    out = []
+    def league_rows(league, host):
+        return [
+            row(
+                "team",
+                league,
+                t["teamId"],
+                t.get("name"),
+                t["logoUrl"],
+                "scb",
+                program="pro",
+                valid_from=sid + 1,
+                valid_to=sid + 1,
+            )
+            for sid in sorted(s["id"] for s in get(f"{host}/seasons"))
+            for t in get(f"{host}/seasons/{sid}").get("teams") or []
+            if t.get("logoUrl") and t.get("teamId")
+        ]
+
+    out, failed = [], {}
     for league, host in SCB_HOSTS.items():
-        for sid in sorted(s["id"] for s in get(f"{host}/seasons")):
-            for t in get(f"{host}/seasons/{sid}").get("teams") or []:
-                if t.get("logoUrl") and t.get("teamId"):
-                    out.append(
-                        row(
-                            "team",
-                            league,
-                            t["teamId"],
-                            t.get("name"),
-                            t["logoUrl"],
-                            "scb",
-                            program="pro",
-                            valid_from=sid + 1,
-                            valid_to=sid + 1,
-                        )
-                    )
+        try:
+            out += league_rows(league, host)
+        except requests.RequestException as e:
+            failed[league] = e
+    if failed:
+        why = "; ".join(f"{league} ({type(e).__name__}: {e})" for league, e in failed.items())
+        raise PartlyFailed(f"scb: could not read {why}", out)
     if not out:
         raise RuntimeError("scb: no season carried a team logo")
     return out

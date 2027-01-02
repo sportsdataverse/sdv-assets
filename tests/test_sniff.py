@@ -50,3 +50,17 @@ def test_a_failing_source_does_not_stop_the_others_but_fails_the_run(tmp_path, m
     with pytest.raises(SystemExit, match="down"):
         capture.main([])
     assert [r["url"] for r in capture.read_csv(tmp_path / "failures.csv")] == ["https://img/1.png"]
+
+
+def test_a_partly_failing_source_keeps_the_rows_it_read_and_fails_the_run(tmp_path, monkeypatch):
+    from sdv_assets import capture, sources
+
+    def half(_session):
+        raise sources.PartlyFailed("one league down", [sources.row("team", "x", 1, "X", "https://img/1.png", "x")])
+
+    monkeypatch.setattr(capture, "MANIFEST", tmp_path)
+    monkeypatch.setattr(sources, "SOURCES", [half])
+    monkeypatch.setattr(capture, "fetch", lambda _s, url: {"url": url, "ok": False, "error": "offline"})
+    with pytest.raises(SystemExit, match="half"):
+        capture.main([])
+    assert [r["url"] for r in capture.read_csv(tmp_path / "failures.csv")] == ["https://img/1.png"]

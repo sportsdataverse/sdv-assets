@@ -187,6 +187,10 @@ def main(names: list[str]) -> None:
         # its manifest rows stay as they are, and the run still exits non-zero
         try:
             rows = src(session)
+        except sources.PartlyFailed as e:
+            print(f"{src.__name__}: PARTLY FAILED ({e})", flush=True)
+            rows = e.rows
+            broken.append(src.__name__)
         except Exception as e:
             print(f"{src.__name__}: FAILED ({type(e).__name__}: {e})", flush=True)
             traceback.print_exc()
